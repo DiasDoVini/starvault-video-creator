@@ -16,6 +16,8 @@ const tool = async (name, args = {}, onprogress) => { const r = await client.cal
 try {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ['public/mcp/starvault-mcp.mjs'], stderr: 'inherit', env: { ...process.env, STARVAULT_SITE: site, STARVAULT_PORT: String(PORT), STARVAULT_CONFIG: join(tmp, 'agent.json') } }))
   const { token } = JSON.parse(readFileSync(join(tmp, 'agent.json'), 'utf8'))
+  // on a public address Chrome asks before a site may reach this computer, and here nobody can press Allow
+  if (site.startsWith('https:')) await cdp('Browser.grantPermissions', { origin: new URL(site).origin, permissions: ['localNetworkAccess', 'loopbackNetwork', 'localNetwork'] })
   await cdp('Page.navigate', { url: `${site}#/agents?port=${PORT}&token=${token}` })
   await until(`document.querySelector('dialog .btn.primary')`); await shot('1-consent')
   await js(`document.querySelector('dialog .btn.primary').click()`); await until(`document.querySelector('.link-state.on')`); await shot('2-agents')

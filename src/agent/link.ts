@@ -3,8 +3,8 @@ import { create } from 'zustand'
 import { run } from '../commands'
 
 export interface Pairing { port: number; token: string }
-interface LinkState { state: 'off' | 'connecting' | 'on' | 'lost'; pending: Pairing | null; busy: string; progress: number; log: { at: number; text: string; ok: boolean }[]; note: string }
-export const useLink = create<LinkState>(() => ({ state: 'off', pending: null, busy: '', progress: 0, log: [], note: '' }))
+interface LinkState { state: 'off' | 'connecting' | 'on' | 'lost'; pending: Pairing | null; busy: string; progress: number; log: { at: number; text: string; ok: boolean }[]; note: string; blocked: boolean }
+export const useLink = create<LinkState>(() => ({ state: 'off', pending: null, busy: '', progress: 0, log: [], note: '', blocked: false }))
 const KEY = 'starvault-agent'
 const saved = (): Pairing | null => { try { const p = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return valid(p) ? p : null } catch { return null } }
 const valid = (p: unknown): p is Pairing => { const q = p as Pairing; return !!q && Number.isInteger(q.port) && q.port > 1023 && q.port < 65536 && /^[\w-]{16,64}$/.test(q.token) }
@@ -38,6 +38,17 @@ export function disconnect(forget = true) {
 }
 export const resume = () => { const s = saved(); if (s && !wanted) { wanted = s; dial() } }
 
+/** Chrome asks the person before a website may reach this computer. Other browsers do not know the permission. */
+async function checkAccess() {
+  for (const name of ['loopback-network', 'local-network-access']) try {
+    const p = await navigator.permissions.query({ name } as unknown as PermissionDescriptor)
+    const put = () => { useLink.setState({ blocked: p.state === 'denied' }); if (p.state === 'granted' && wanted && !ws) dial() }
+    p.onchange = put
+    useLink.setState({ blocked: p.state === 'denied' })
+    return
+  } catch { /* unknown name: try the next one */ }
+}
+
 function dial() {
   clearTimeout(retry)
   if (!wanted) return
@@ -48,12 +59,13 @@ function dial() {
   ws = sock
   useLink.setState({ state: tries ? 'lost' : 'connecting' })
   const send = (m: unknown) => { if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(m)) }
-  sock.onopen = () => { tries = 0; useLink.setState({ state: 'on', note: '' }) }
+  sock.onopen = () => { tries = 0; useLink.setState({ state: 'on', note: '', blocked: false }) }
   sock.onclose = e => {
     if (ws !== sock) return
     ws = null
     if (e.code === 4001) { wanted = null; useLink.setState({ state: 'off', busy: '', note: 'moved' }); return } // another tab took over
     useLink.setState({ state: 'lost', busy: '' })
+    void checkAccess()
     if (wanted) retry = setTimeout(dial, Math.min(30000, 1500 * 2 ** tries++)) as unknown as number
   }
   sock.onmessage = async e => {

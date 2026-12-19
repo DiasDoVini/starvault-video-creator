@@ -5,12 +5,7 @@ Este arquivo é a estratégia. O andamento de cada item fica no quadro kanban do
 
 ## Estado em 2026-12-19
 
-Versão 0.1.0 pronta localmente e ainda não publicada. Edição, exportação, projeto em arquivo e MCP foram testados no Chrome, contra o build de produção.
-
-## Antes de publicar
-
-- [ ] Criar o repositório e ligar o GitHub Pages com GitHub Actions como origem.
-- [ ] Testar a conexão do MCP no endereço https publicado. O Chrome pode pedir permissão para o site acessar este dispositivo.
+Versão 0.1.0 publicada em https://diasdovini.github.io/starvault-video-creator/. Edição, exportação, projeto em arquivo e MCP foram testados no Chrome, no site publicado.
 
 ## Depois do lançamento
 
