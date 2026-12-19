@@ -1,0 +1,206 @@
+// Every action an agent can take. The MCP server, window.starvault and parts of the interface all call run().
+import { exportVideo, fileName, renderStill, type ExportOptions } from './engine/export'
+import {
+  addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
+} from './model/ops'
+import { TEMPLATES, applyTemplate } from './model/templates'
+import { FORMATS } from './model/types'
+import type { Asset, Clip, ClipType, Ease, KeyProp, Project } from './model/types'
+import { db } from './store/db'
+import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
+import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
+
+type P = Record<string, any>
+/** A command may return a file. The caller decides whether to download it or send it to the agent. */
+export interface WithBlob { blob: Blob; [k: string]: unknown }
+export interface RunCtx { onProgress?: (p: number, note: string) => void; signal?: AbortSignal; fetchFile?: (id: string) => Promise<Blob> }
+
+const round = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : Array.isArray(v) ? v.map(round) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, round(x)])) : v)
+/** A clip without the fields that still have their default value. */
+export function compactClip(c: Clip, p: Project) {
+  const d = newClip(c.type, p) as unknown as P, out: P = { id: c.id, type: c.type, name: c.name, start: c.start, duration: c.duration, end: clipEnd(c) }
+  for (const [k, v] of Object.entries(c)) {
+    if (k in out || k === 'tpl') continue
+    if (['x', 'y', 'w', 'h'].includes(k) ? c.type !== 'audio' : JSON.stringify(v) !== JSON.stringify(d[k])) out[k] = v
+  }
+  return round(out) as P
+}
+const describe = (p: Project) => ({
+  id: p.id, name: p.name, kind: p.kind, width: p.width, height: p.height, fps: p.fps, background: p.background, duration: round(projectDuration(p)),
+  tracks: p.tracks.map((t, i) => ({ id: t.id, name: t.name, kind: t.kind, layer: i, ...(t.muted && { muted: true }), ...(t.hidden && { hidden: true }), ...(t.locked && { locked: true }), clips: t.clips.map(c => compactClip(c, p)) })),
+})
+const brief = (a: Asset) => ({ asset: refOf(a), type: a.type, category: a.cat, name: a.name, ...(a.heroes.length && { heroes: a.heroes }), ...(a.w && { w: a.w, h: a.h }), ...(a.duration && { duration: a.duration }), ...(a.alpha && { transparent: true }), ...(a.type === 'video' && { hasAudio: !!a.audio }) })
+const current = () => { const p = useEditor.getState().project; if (!p) throw new Error('No project is open. Call create_project or open_project first'); if (useEditor.getState().stolen) throw new Error('This project was opened in another tab'); return p }
+/** Runs a change and returns what the callback returned. */
+function change<T>(fn: (p: Project) => T): T { current(); let r!: T; endMerge(); edit(p => { r = fn(p) }); endMerge(); return r }
+const need = (p: Project, id: unknown) => { const f = findClip(p, String(id)); if (!f) throw new Error(`No clip with id "${id}"`); return f }
+
+/** Builds a clip from agent input. Media keeps its proportions unless a full size is given. */
+export function buildClip(p: Project, q: P): Clip {
+  const a = getAsset(q.asset), type = (q.type ?? a?.type) as ClipType
+  if (!['video', 'image', 'audio', 'text', 'shape'].includes(type)) throw new Error('type must be video, image, audio, text or shape, or give an asset')
+  if (['video', 'image', 'audio'].includes(type)) {
+    if (!a) throw new Error(`Unknown asset "${q.asset}". Use search_assets to find one`)
+    if (a.type !== type) throw new Error(`"${q.asset}" is ${a.type}, not ${type}`)
+  }
+  const base = newClip(type, p, { name: a?.name ?? type, asset: q.asset })
+  if (a?.duration) base.duration = Math.max(0.1, (a.duration - (Number(q.in) || 0)) / clamp(Number(q.speed) || 1, 0.1, 8))
+  if (type === 'shape') { base.w = p.width * 0.4; base.h = p.height * 0.2 }
+  if (type === 'text') base.w = p.width * 0.9
+  if (type === 'image' && a?.w && a.h) {
+    const r = a.w / a.h, scene = !a.alpha && ['keyart', 'screenshot', 'concept', 'stream'].includes(a.cat)
+    if (scene) { /* backgrounds fill the frame */ } else { const k = Math.min((p.width * 0.6) / a.w, (p.height * 0.6) / a.h); base.w = a.w * k; base.h = a.h * k; base.fit = 'contain' }
+    if (q.w && !q.h) q = { ...q, h: q.w / r }
+    if (q.h && !q.w) q = { ...q, w: q.h * r }
+  }
+  const c = patchClip(base, q)
+  if (a && ['video', 'audio'].includes(type) && a.duration && !c.loop) c.duration = Math.min(c.duration, Math.max(0.1, (a.duration - c.in) / c.speed))
+  return c
+}
+function addClip(p: Project, q: P) { const c = insertClip(p, buildClip(p, q), q.track); return c.id }
+function updateClip(p: Project, q: P) {
+  const f = need(p, q.id), patch = q.patch ?? q, next = patchClip(f.clip, patch)
+  const moved = next.start !== f.clip.start || next.duration !== f.clip.duration || q.track
+  const want = next.start, at = f.clip.start
+  Object.assign(f.clip, next, { start: at })
+  if (moved && !moveClips(p, [f.clip.id], want - at, q.track)) throw new Error(`Clip ${q.id} does not fit there: it would overlap`)
+  return f.clip.id
+}
+const num = (v: unknown, name: string) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`${name} must be a number`); return v }
+
+const OPS: Record<string, (p: Project, q: P) => unknown> = {
+  add_clip: addClip,
+  update_clip: updateClip,
+  remove_clips: (p, q) => { const ids = (q.ids ?? [q.id]).map(String); ids.forEach((id: string) => need(p, id)); removeClips(p, ids, !!q.ripple); return ids.length },
+  split_clip: (p, q) => { need(p, q.id); const id = splitClip(p, q.id, num(q.at, 'at')); if (!id) throw new Error('The cut must be inside the clip'); return id },
+  set_keyframes: (p, q) => {
+    const { clip } = need(p, q.id), prop = q.prop as KeyProp
+    if (!['x', 'y', 'scale', 'rotation', 'opacity'].includes(prop)) throw new Error('prop must be x, y, scale, rotation or opacity')
+    delete clip.keys[prop]
+    for (const k of q.keys ?? []) setKey(clip, prop, num(k.t, 't'), num(k.v, 'v'), k.ease as Ease)
+    return clip.id
+  },
+  add_track: (p, q) => addTrack(p, q.kind === 'audio' ? 'audio' : 'visual', q.name && String(q.name).slice(0, 40)).id,
+  update_track: (p, q) => {
+    const t = p.tracks.find(t => t.id === q.id); if (!t) throw new Error(`No track with id "${q.id}"`)
+    for (const k of ['muted', 'hidden', 'locked'] as const) if (typeof q[k] === 'boolean') t[k] = q[k]
+    if (q.name) t.name = String(q.name).slice(0, 40)
+    if (typeof q.layer === 'number') { p.tracks.splice(p.tracks.indexOf(t), 1); p.tracks.splice(clamp(Math.round(q.layer), 0, p.tracks.length), 0, t) }
+    return t.id
+  },
+  remove_track: (p, q) => { const i = p.tracks.findIndex(t => t.id === q.id); if (i < 0) throw new Error(`No track with id "${q.id}"`); p.tracks.splice(i, 1); if (!p.tracks.length) p.tracks.push(newTrack('visual', 'V1')); return true },
+  apply_template: (p, q) => { const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, q.params ?? {}, q.duration) },
+  set_project: (p, q) => {
+    if (q.name) p.name = String(q.name).slice(0, 120)
+    if (isColor(q.background) && q.background) p.background = q.background
+    if (q.fps) p.fps = clamp(num(q.fps, 'fps'), 1, 120)
+    const f = FORMATS.find(f => f.id === q.format), w = f?.w ?? q.width, h = f?.h ?? q.height
+    if (w && h) resizeProject(p, clamp(Math.round(num(w, 'width')), 16, 7680), clamp(Math.round(num(h, 'height')), 16, 7680))
+    return true
+  },
+  add_captions: (p, q) => {
+    const list = q.srt ? parseSrt(String(q.srt)) : (q.captions ?? []).map((c: P) => ({ start: num(c.start, 'start'), end: num(c.end, 'end'), text: String(c.text) }))
+    if (!list.length) throw new Error('No captions found')
+    const u = Math.min(p.width, p.height) / 1080, track = addTrack(p, 'visual', 'CC')
+    return list.map((l: { start: number; end: number; text: string }) => insertClip(p, patchClip(newClip('text', p, { name: l.text.slice(0, 40) }), {
+      start: l.start, duration: l.end - l.start, w: p.width * 0.86, y: p.height * (p.height > p.width ? 0.68 : 0.86),
+      ...q.style, text: { text: l.text, font: 'Saira', size: 58 * u, weight: 800, upper: false, strokeWidth: 8 * u, lineHeight: 1.1, ...q.style?.text },
+    }), track.id).id)
+  },
+}
+
+const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
+  status: () => { const s = useEditor.getState(); return { app: 'Starvault Video Creator', project: s.project && { id: s.project.id, name: s.project.name, kind: s.project.kind, duration: round(projectDuration(s.project)) }, playhead: round(usePlayback.getState().t), selection: s.selection, saved: s.save, kitAssets: useLibrary.getState().kit.length, importedMedia: useLibrary.getState().user.length } },
+  list_formats: () => FORMATS.map(({ id, name, w, h, kind, use }) => ({ id, name, width: w, height: h, kind, use })),
+  list_templates: () => TEMPLATES.map(t => ({ id: t.id, name: t.name, about: t.about, for: t.for, duration: t.dur, params: t.params.map(p => ({ key: p.key, what: p.name, type: p.type, default: p.def })) })),
+  list_heroes: () => useLibrary.getState().heroes.map(h => ({ ...h, assets: useLibrary.getState().kit.filter(a => a.heroes.includes(h.id)).length })),
+  search_assets: q => {
+    const { kit, user } = useLibrary.getState(), all = searchAssets([...user, ...kit], { query: q.query, type: q.type, cat: q.category, hero: q.hero }), from = q.offset ?? 0, n = clamp(q.limit ?? 30, 1, 100)
+    return { total: all.length, offset: from, categories: [...new Set([...user, ...kit].map(a => a.cat))], assets: all.slice(from, from + n).map(brief) }
+  },
+  list_projects: async () => { await flush(); return (await db.projects()).map(r => r.project).sort((a, b) => b.updated - a.updated).map(p => ({ id: p.id, name: p.name, kind: p.kind, width: p.width, height: p.height, duration: round(projectDuration(p)), updated: new Date(p.updated).toISOString() })) },
+  create_project: async q => {
+    const f = FORMATS.find(f => f.id === (q.format ?? 'landscape'))
+    if (!f) throw new Error(`Unknown format "${q.format}"`)
+    const p = await createProject({ name: String(q.name ?? f.name).slice(0, 120), kind: q.kind === 'image' || q.kind === 'video' ? q.kind : f.kind, width: clamp(Math.round(q.width ?? f.w), 16, 7680), height: clamp(Math.round(q.height ?? f.h), 16, 7680), fps: clamp(q.fps ?? 30, 1, 120) })
+    return COMMANDS.open_project({ id: p.id }, {})
+  },
+  open_project: async q => {
+    const r = await openProject(String(q.id), !!q.takeover)
+    if (r === 'missing') throw new Error(`No project with id "${q.id}"`)
+    if (r === 'busy') throw new Error('That project is open in another tab. Pass takeover: true to move it here')
+    location.hash = `#/edit/${q.id}`
+    return describe(current())
+  },
+  get_project: () => describe(current()),
+  get_clip: q => { const p = current(), { clip, track } = need(p, q.id); return { track: track.id, ...(round(clip) as P) } },
+  ...Object.fromEntries(Object.entries(OPS).map(([name, fn]) => [name, (q: P) => {
+    const r = change(p => fn(p, q)), p = current(), ids = [r].flat().filter((x): x is string => typeof x === 'string' && !!findClip(p, x))
+    if (name === 'add_clip' || name === 'apply_template') select(ids)
+    return ids.length ? { clips: ids.map(id => { const f = findClip(p, id)!; return { track: f.track.id, ...compactClip(f.clip, p) } }) } : { ok: true, result: r, duration: round(projectDuration(p)) }
+  }])),
+  edit: q => {
+    if (!Array.isArray(q.ops) || !q.ops.length) throw new Error('ops must be a list')
+    const refs: Record<string, string> = {}, swap = (v: unknown): unknown => (typeof v === 'string' && v.startsWith('$') ? refs[v.slice(1)] ?? v : Array.isArray(v) ? v.map(swap) : v)
+    // all or nothing: a failing step throws inside the recipe, so the project never changes
+    const results = change(p => q.ops.map((raw: P, i: number) => {
+      const fn = OPS[raw.op]
+      if (!fn) throw new Error(`Step ${i + 1}: unknown op "${raw.op}". Use one of ${Object.keys(OPS).join(', ')}`)
+      try {
+        const r = fn(p, { ...raw, id: swap(raw.id), ids: swap(raw.ids), track: swap(raw.track) })
+        if (raw.as && [r].flat().length) refs[raw.as] = String([r].flat()[0])
+        return r
+      } catch (e) { throw new Error(`Step ${i + 1} (${raw.op}): ${(e as Error).message}. Nothing was changed`) }
+    }))
+    return { results, duration: round(projectDuration(current())) }
+  },
+  undo: () => { current(); undo(); return { ok: true } },
+  redo: () => { current(); redo(); return { ok: true } },
+  select: q => { const p = current(); (q.ids ?? []).forEach((id: string) => need(p, id)); select(q.ids ?? []); return { ok: true } },
+  seek: q => { current(); seek(num(q.time, 'time')); return { playhead: usePlayback.getState().t } },
+  asset_preview: async q => {
+    const a = getAsset(q.asset)
+    if (!a) throw new Error(`Unknown asset "${q.asset}"`)
+    if (a.type === 'audio') throw new Error('Sounds have no picture')
+    const bmp = await createImageBitmap(await fetch(a.strip ?? a.src).then(r => r.blob())), k = Math.min(1, (a.strip ? 1600 : 900) / Math.max(bmp.width, bmp.height)), c = new OffscreenCanvas(bmp.width * k, bmp.height * k), x = c.getContext('2d')!
+    x.fillStyle = '#4a3a78'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height)
+    return { blob: await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 }), asset: brief(a) }
+  },
+  import_media: async (q, ctx) => {
+    if (!ctx.fetchFile) throw new Error('import_media needs the MCP server')
+    return brief(await importMedia(await ctx.fetchFile(String(q.file)), String(q.name)))
+  },
+  render_frame: async q => {
+    const p = current(), n = Array.isArray(q.times) ? q.times.slice(0, 12).map((t: unknown) => num(t, 'time')) : [q.time ?? usePlayback.getState().t]
+    const w = clamp(q.width ?? 960, 64, 1600)
+    if (n.length === 1) return { blob: await renderStill(p, n[0], { width: Math.min(w, (w / Math.max(p.width, p.height)) * p.width), type: 'image/jpeg', quality: 0.85 }), time: n[0] }
+    const cols = Math.ceil(Math.sqrt(n.length * (p.height / p.width) * 1.6)) || 1, cw = Math.floor(w / cols), ch = Math.round((cw * p.height) / p.width), rows = Math.ceil(n.length / cols), sheet = new OffscreenCanvas(cw * cols, (ch + 22) * rows), c = sheet.getContext('2d')!
+    c.fillStyle = '#111'; c.fillRect(0, 0, sheet.width, sheet.height); c.font = '15px sans-serif'
+    for (const [i, t] of n.entries()) { const b = await createImageBitmap(await renderStill(p, t, { width: cw, type: 'image/jpeg' })), x = (i % cols) * cw, y = Math.floor(i / cols) * (ch + 22); c.drawImage(b, x, y + 22); c.fillStyle = '#fff'; c.fillText(`${t.toFixed(2)} s  (${fmtTime(t, p.fps)})`, x + 6, y + 16) }
+    return { blob: await sheet.convertToBlob({ type: 'image/jpeg', quality: 0.85 }), times: n }
+  },
+  export: async (q, ctx) => {
+    const p = current()
+    if (p.kind === 'image' || ['png', 'jpg', 'webp'].includes(q.format)) {
+      const ext = q.format === 'jpg' ? 'jpg' : q.format === 'webp' ? 'webp' : 'png'
+      return { blob: await renderStill(p, q.time ?? 0, { width: q.width, type: ext === 'jpg' ? 'image/jpeg' : `image/${ext}` as 'image/png', transparent: !!q.transparent }), ext, name: fileName(p, ext) }
+    }
+    const o: ExportOptions = { height: q.height, fps: q.fps, format: q.format === 'webm' ? 'webm' : 'mp4', quality: ['draft', 'standard', 'high'].includes(q.quality) ? q.quality : 'standard', from: q.from, to: q.to }
+    const r = await exportVideo(p, o, (v, i) => ctx.onProgress?.(v, `${i.frame} of ${i.frames} frames`), ctx.signal)
+    return { ...r, name: fileName(p, r.ext) }
+  },
+}
+export const commandNames = Object.keys(COMMANDS)
+
+let queue: Promise<unknown> = Promise.resolve()
+/** Commands run one at a time, in order. */
+export function run(method: string, params: P = {}, ctx: RunCtx = {}): Promise<unknown> {
+  const job = queue.then(async () => {
+    await loadLibrary()
+    const fn = Object.hasOwn(COMMANDS, method) ? COMMANDS[method] : undefined
+    if (!fn) throw new Error(`Unknown command "${method}"`)
+    return fn(params ?? {}, ctx)
+  })
+  queue = job.catch(() => {})
+  return job
+}

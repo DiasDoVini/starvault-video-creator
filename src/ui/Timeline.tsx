@@ -1,0 +1,130 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { player } from '../engine/player'
+import { tr } from '../i18n'
+import { addTrack, clamp, clipEnd, dropClip, findClip, fmtTime, moveClips, projectDuration, trimClip } from '../model/ops'
+import type { Clip, Project, Track } from '../model/types'
+import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
+import { getAsset } from '../store/library'
+import { addAsset } from './Library'
+import { drag, duplicate, pickClip, remove, split, srcDur } from './act'
+import { IconButton, Menu } from './bits'
+import { Peaks } from './Library'
+
+const HEAD = 128
+let serial = 0
+/** Top layer first, sound below. */
+export const rows = (p: Project) => [...p.tracks.filter(t => t.kind === 'visual').reverse(), ...p.tracks.filter(t => t.kind === 'audio').reverse()]
+const setZoom = (z: number) => useEditor.setState({ zoom: clamp(z, 3, 400) })
+
+export function Timeline() {
+  const p = useEditor(s => s.project)!, { zoom, snap, selection } = useEditor(), box = useRef<HTMLDivElement>(null), [view, setView] = useState({ left: 0, width: 800 }), [mark, setMark] = useState<number | null>(null), [carry, setCarry] = useState(false)
+  const dur = projectDuration(p), width = Math.max(view.width - HEAD, (dur + 4) * zoom + 160)
+  useEffect(() => { const el = box.current!, ro = new ResizeObserver(() => setView({ left: el.scrollLeft, width: el.clientWidth })); ro.observe(el); return () => ro.disconnect() }, [])
+  const last = useRef(zoom)
+  const fit = () => { if (dur) { const z = clamp((view.width - HEAD - 60) / dur, 3, 400); last.current = z; setZoom(z); box.current!.scrollLeft = 0 } }
+  // the first clips set the zoom, so a ten second clip does not start out as a sliver
+  const empty = useRef(!dur); useEffect(() => { if (empty.current && dur) { empty.current = false; setZoom(clamp((view.width - HEAD - 60) / dur / 1.6, 8, 120)) } else if (!dur) empty.current = true }, [dur]) // eslint-disable-line
+  // zoom around the playhead
+  useLayoutEffect(() => { const el = box.current!; if (last.current !== zoom) { const { t } = usePlayback.getState(), x = t * last.current - el.scrollLeft, anchor = x > 0 && x < el.clientWidth - HEAD ? x : (el.clientWidth - HEAD) / 2, at = (el.scrollLeft + anchor) / last.current; el.scrollLeft = at * zoom - anchor; last.current = zoom } }, [zoom])
+  useEffect(() => { const el = box.current!, wheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(useEditor.getState().zoom * Math.exp(-e.deltaY * 0.002)) } else if (e.shiftKey) { e.preventDefault(); el.scrollLeft += e.deltaY } }; el.addEventListener('wheel', wheel, { passive: false }); return () => el.removeEventListener('wheel', wheel) }, [])
+  useEffect(() => usePlayback.subscribe((s, o) => { const el = box.current; if (!el || s.t === o.t) return; const x = s.t * useEditor.getState().zoom, w = el.clientWidth - HEAD; if (s.playing ? x > el.scrollLeft + w - 40 || x < el.scrollLeft : x > el.scrollLeft + w || x < el.scrollLeft - 1) el.scrollLeft = Math.max(0, x - (s.playing ? 60 : w / 2)) }), [])
+
+  const timeAt = (x: number) => { const el = box.current!, r = el.getBoundingClientRect(); return Math.max(0, (x - r.left - HEAD + el.scrollLeft) / useEditor.getState().zoom) }
+  const onFrame = (t: number) => Math.round(t * p.fps) / p.fps
+  /** Pulls a time to the playhead or to a clip edge when it is within 8 px. */
+  const pull = (base: Project, skip: string[], times: number[], off: boolean) => {
+    if (!useEditor.getState().snap || off) { setMark(null); return 0 }
+    const marks = [0, usePlayback.getState().t, ...base.tracks.flatMap(t => t.clips).filter(c => !skip.includes(c.id)).flatMap(c => [c.start, clipEnd(c)])]
+    let by = 8 / zoom, at: number | null = null
+    for (const m of marks) for (const t of times) if (Math.abs(m - t) < Math.abs(by)) { by = m - t; at = m }
+    setMark(at); return at === null ? 0 : by
+  }
+  const trackAt = (y: number) => { for (const el of box.current!.querySelectorAll<HTMLElement>('[data-track]')) { const r = el.getBoundingClientRect(); if (y >= r.top && y < r.bottom) return el.dataset.track! } return y < box.current!.querySelector('[data-track]')!.getBoundingClientRect().top ? 'top' : 'bottom' }
+
+  const grab = (e: React.PointerEvent, c: Clip, locked: boolean) => {
+    const add = e.shiftKey || e.ctrlKey || e.metaKey, had = selection.includes(c.id)
+    if (e.button !== 0) return
+    pickClip(p, c.id, add)
+    if (locked) { e.stopPropagation(); return }
+    const ids = useEditor.getState().selection, base = useEditor.getState().project!, key = `clip${++serial}`
+    const many = ids.map(id => findClip(base, id)!).filter(Boolean)
+    drag(e, (dx, _dy, ev) => {
+      if (!ids.includes(c.id)) return
+      setCarry(true)
+      let dt = onFrame(dx / zoom)
+      dt += pull(base, ids, many.flatMap(f => [f.clip.start + dt, clipEnd(f.clip) + dt]), ev.altKey)
+      if (ids.length > 1) { edit(d => { moveClips(d, ids, dt) }, key, base); return }
+      const on = trackAt(ev.clientY), kind = c.type === 'audio' ? 'audio' : 'visual'
+      edit(d => {
+        let to = d.tracks.find(t => t.id === on)
+        if (!to && on === (kind === 'visual' ? 'top' : 'bottom')) to = addTrack(d, kind)
+        if (!to || to.kind !== kind || to.locked) to = findClip(d, c.id)!.track
+        dropClip(d, c.id, to.id, c.start + dt, timeAt(ev.clientX))
+      }, key, base)
+    }, moved => { setMark(null); setCarry(false); endMerge(); if (!moved && had && !add && selection.length > 1) select([c.id]) })
+  }
+  const trim = (e: React.PointerEvent, c: Clip, edge: 'start' | 'end') => {
+    const base = useEditor.getState().project!, key = `trim${++serial}`, from = edge === 'start' ? c.start : clipEnd(c), src = srcDur(c)
+    select([c.id])
+    drag(e, (dx, _dy, ev) => { let t = onFrame(from + dx / zoom); t += pull(base, [c.id], [t], ev.altKey); edit(d => trimClip(d, c.id, edge, t, src), key, base) }, () => { setMark(null); endMerge() })
+  }
+  const scrub = (e: React.PointerEvent) => { const was = usePlayback.getState().playing; if (was) player.pause(); player.jump(onFrame(timeAt(e.clientX))); drag(e, (_x, _y, ev) => { const t = onFrame(timeAt(ev.clientX)); player.jump(t) }) }
+  const flag = (t: Track, k: 'muted' | 'hidden' | 'locked') => { endMerge(); edit(d => { const x = d.tracks.find(y => y.id === t.id)!; x[k] = !x[k] }); endMerge() }
+  const list = rows(p), hasClip = selection.length > 0
+
+  return <section className="timeline" aria-label={tr('Timeline', 'Linha do tempo')}>
+    <div className="tl-tools">
+      <IconButton icon="cut" label={tr('Split at the playhead (S)', 'Dividir no cursor (S)')} onClick={split} disabled={!dur} /><IconButton icon="copy" label={tr('Duplicate (Ctrl+D)', 'Duplicar (Ctrl+D)')} onClick={duplicate} disabled={!hasClip} /><IconButton icon="trash" label={tr('Delete (Del)', 'Excluir (Del)')} onClick={() => remove()} disabled={!hasClip} />
+      <button type="button" className="btn small" disabled={!hasClip} onClick={() => remove(true)} title="Shift+Del">{tr('Delete and close gap', 'Excluir e fechar o espaço')}</button>
+      <span className="spacer" /><IconButton icon="magnet" on={snap} label={tr('Snapping', 'Encaixe')} onClick={() => useEditor.setState({ snap: !snap })} />
+      <button type="button" className="btn small" onClick={fit} disabled={!dur}>{tr('Fit', 'Ajustar')}</button>
+      <input type="range" className="zoom" aria-label={tr('Zoom', 'Zoom')} min={Math.log(3)} max={Math.log(400)} step="0.01" value={Math.log(zoom)} style={{ ['--fill' as string]: `${((Math.log(zoom) - Math.log(3)) / (Math.log(400) - Math.log(3))) * 100}%` }} onChange={e => setZoom(Math.exp(+e.target.value))} />
+    </div>
+    <div className={`tl-scroll ${carry ? 'carry' : ''}`} ref={box} onScroll={e => setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth })}
+      onDragOver={e => { if (e.dataTransfer.types.includes('text/x-starvault')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
+      onDrop={e => { const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (!a) return; e.preventDefault(); e.stopPropagation(); const on = trackAt(e.clientY), t = p.tracks.find(x => x.id === on && !x.locked && x.kind === (a.type === 'audio' ? 'audio' : 'visual')); addAsset(a, { start: onFrame(timeAt(e.clientX)), track: t?.id }) }}>
+      <div className="tl-body" style={{ width: width + HEAD }}>
+        <div className="tl-ruler" onPointerDown={scrub}><i className="corner-cell" /><Ruler zoom={zoom} from={view.left / zoom} to={(view.left + view.width) / zoom} /><Playhead zoom={zoom} gem /></div>
+        {list.map(t => <div key={t.id} className={`lane ${t.kind} ${t.hidden || (t.kind === 'audio' && t.muted) ? 'off' : ''} ${t.locked ? 'locked' : ''}`} data-track={t.id}>
+          <div className="lane-head"><b>{t.name}</b>
+            {t.kind === 'visual' && <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} on={t.hidden} label={t.hidden ? tr(`Show ${t.name}`, `Mostrar ${t.name}`) : tr(`Hide ${t.name}`, `Ocultar ${t.name}`)} onClick={() => flag(t, 'hidden')} />}
+            <IconButton icon={t.muted ? 'mute' : 'sound'} on={t.muted} label={t.muted ? tr(`Unmute ${t.name}`, `Ativar som de ${t.name}`) : tr(`Mute ${t.name}`, `Silenciar ${t.name}`)} onClick={() => flag(t, 'muted')} />
+            <IconButton icon={t.locked ? 'lock' : 'unlock'} on={t.locked} label={t.locked ? tr(`Unlock ${t.name}`, `Desbloquear ${t.name}`) : tr(`Lock ${t.name}`, `Bloquear ${t.name}`)} onClick={() => flag(t, 'locked')} />
+          </div>
+          <div className="lane-clips" onPointerDown={e => { if (e.target === e.currentTarget) { select([]); scrub(e) } }}>
+            {t.clips.map(c => <ClipView key={c.id} c={c} zoom={zoom} on={selection.includes(c.id)} grab={e => grab(e, c, t.locked)} trim={(e, edge) => trim(e, c, edge)} locked={t.locked} />)}
+            {!dur && t.kind === 'visual' && <p className="tl-empty">{tr('Click a clip in the library, or drop files here.', 'Clique em um clipe da biblioteca ou solte arquivos aqui.')}</p>}
+          </div></div>)}
+        <div className="add-tracks"><Menu label={tr('Layers', 'Camadas')} items={[
+          { label: tr('Add picture layer', 'Adicionar camada de imagem'), run: () => edit(d => { addTrack(d, 'visual') }) }, { label: tr('Add sound layer', 'Adicionar camada de som'), run: () => edit(d => { addTrack(d, 'audio') }) },
+          { label: tr('Remove empty layers', 'Remover camadas vazias'), run: () => edit(d => { const keep = d.tracks.filter(t => t.clips.length); d.tracks = keep.some(t => t.kind === 'visual') ? keep : [d.tracks.find(t => t.kind === 'visual')!, ...keep] }) }]} /></div>
+        {mark !== null && <i className="snap-mark" style={{ left: HEAD + mark * zoom }} />}
+        <Playhead zoom={zoom} />
+      </div>
+    </div>
+  </section>
+}
+
+const Playhead = ({ zoom, gem }: { zoom: number; gem?: boolean }) => { const t = usePlayback(s => s.t); return <i className={gem ? 'playhead gem-head' : 'playhead'} style={{ transform: `translateX(${HEAD + t * zoom}px)` }} /> }
+const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
+function Ruler({ zoom, from, to }: { zoom: number; from: number; to: number }) {
+  const step = STEPS.find(s => s * zoom >= 76) ?? 600, out = []
+  for (let i = Math.max(0, Math.floor(from / step) - 1); i * step <= to; i++) { const t = i * step; out.push(<span key={i} style={{ left: HEAD + t * zoom, width: step * zoom }}>{step < 1 ? `${fmtTime(t).slice(0, 5)}.${Math.round((t % 1) * 10)}` : fmtTime(t).slice(0, 5)}</span>) }
+  return <>{out}</>
+}
+
+const ClipView = memo(function ClipView({ c, zoom, on, grab, trim, locked }: { c: Clip; zoom: number; on: boolean; locked: boolean; grab: (e: React.PointerEvent) => void; trim: (e: React.PointerEvent, edge: 'start' | 'end') => void }) {
+  const a = getAsset(c.asset), w = Math.max(3, c.duration * zoom), from = a?.duration ? c.in / a.duration : 0, to = a?.duration ? (c.in + c.duration * c.speed) / a.duration : 1
+  const name = c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name, missing = c.asset && !a
+  const tile = 46 * ((a?.w ?? 16) / (a?.h ?? 9)), n = a?.strip ? Math.min(60, Math.ceil(w / tile)) : 0
+  const keys = on ? [...new Set(Object.values(c.keys).flat().map(k => Math.round(k.t * 100) / 100))].filter(t => t >= 0 && t <= c.duration) : []
+  return <div className={`clip ${c.type} ${on ? 'on' : ''} ${missing ? 'missing' : ''}`} style={{ left: c.start * zoom, width: w }} onPointerDown={grab} title={name}>
+    {n > 0 && <span className="tiles">{Array.from({ length: n }, (_, i) => { const at = clamp(from + ((i + 0.5) * (to - from)) / Math.max(1, w / tile), 0, 0.999); return <i key={i} style={{ width: tile, backgroundImage: `url("${a!.strip}")`, backgroundPositionX: `${(Math.floor(at * 10) / 9) * 100}%` }} /> })}</span>}
+    {c.type === 'image' && a?.thumb && <span className="tiles one"><img src={a.thumb} alt="" /></span>}
+    {a?.peaks && c.volume > 0 && w > 12 && <Peaks peaks={a.peaks} from={Math.min(from, 1)} to={Math.min(1, to)} />}
+    <b>{missing ? tr('File missing', 'Arquivo ausente') : name}</b>
+    {c.transition.type !== 'none' && <i className="trans" style={{ width: Math.max(10, c.transition.dur * zoom) }} />}
+    {keys.map(t => <i key={t} className="key" style={{ left: t * zoom }} />)}
+    {!locked && w > 14 && <><i className="edge s" onPointerDown={e => trim(e, 'start')} /><i className="edge e" onPointerDown={e => trim(e, 'end')} /></>}
+  </div>
+})

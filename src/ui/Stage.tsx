@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { activeItems, clipBox } from '../engine/render'
+import { download, fileName, renderStill } from '../engine/export'
+import { player } from '../engine/player'
+import { tr } from '../i18n'
+import { findClip, fmtTime, projectDuration, setAnimated, valueAt } from '../model/ops'
+import type { Clip, Project } from '../model/types'
+import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
+import { drag, pickClip, shift } from './act'
+import { IconButton, oops } from './bits'
+
+interface Box { x: number; y: number; w: number; h: number; r: number; s: number }
+const boxOf = (c: Clip, lt: number): Box => { const b = clipBox(c), s = valueAt(c, 'scale', lt); return { x: valueAt(c, 'x', lt), y: valueAt(c, 'y', lt), w: b.w * s, h: b.h * s, r: valueAt(c, 'rotation', lt), s } }
+const turn = (x: number, y: number, deg: number) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c] }
+function around(boxes: Box[]) {
+  const xs: number[] = [], ys: number[] = []
+  for (const b of boxes) for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, y] = turn((sx * b.w) / 2, (sy * b.h) / 2, b.r); xs.push(b.x + x); ys.push(b.y + y) }
+  return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) }
+}
+let serial = 0
+
+export function Stage() {
+  const p = useEditor(s => s.project)!, guides = useEditor(s => s.guides), wrap = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 })
+  const canvas = useCallback((el: HTMLCanvasElement | null) => player.attach(el), [])
+  useEffect(() => {
+    const fit = () => { const r = wrap.current!.getBoundingClientRect(), pad = 16, k = Math.min((r.width - pad * 2) / p.width, (r.height - pad * 2) / p.height); setSize({ w: Math.max(40, p.width * k), h: Math.max(40, p.height * k) }) }
+    const ro = new ResizeObserver(fit); ro.observe(wrap.current!); fit()
+    return () => ro.disconnect()
+  }, [p.width, p.height])
+  useEffect(() => { player.invalidate() }, [size.w])
+  return <section className="stage" aria-label={tr('Preview', 'Prévia')}>
+    <div className="stage-area" ref={wrap} onPointerDown={e => { if (e.target === e.currentTarget) select([]) }}>
+      <div className="screen" style={{ width: size.w, height: size.h }}><canvas ref={canvas} />{guides && <Guides p={p} />}<Overlay p={p} k={size.w / p.width} /></div>
+    </div>
+    <Transport p={p} />
+  </section>
+}
+
+/** Where the apps put their own buttons over a vertical video, and the usual safe margin elsewhere. */
+const Guides = ({ p }: { p: Project }) => p.height > p.width * 1.3
+  ? <div className="guides tall"><i className="z top" /><i className="z bottom" /><i className="z side" /><span>{tr('The app covers the shaded parts', 'O app cobre as partes escurecidas')}</span></div>
+  : <div className="guides"><i className="safe" /><i className="third v" /><i className="third h" /></div>
+
+function Overlay({ p, k }: { p: Project; k: number }) {
+  const t = usePlayback(s => (s.playing ? -1 : s.t)), selection = useEditor(s => s.selection), snap = useEditor(s => s.snap), [lines, setLines] = useState<{ x?: number; y?: number }>({}), [over, setOver] = useState<string | null>(null), root = useRef<HTMLDivElement>(null)
+  const dur = projectDuration(p), at = t >= dur && dur ? dur - 0.001 : t
+  const live = t < 0 ? [] : activeItems(p, at).filter(i => !p.tracks.find(x => x.clips.includes(i.clip))?.locked)
+  const point = (e: { clientX: number; clientY: number }) => { const r = root.current!.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k] }
+  const hit = (x: number, y: number) => {
+    const inside = (i: (typeof live)[number]) => { const b = boxOf(i.clip, i.lt), [dx, dy] = turn(x - b.x, y - b.y, -b.r), min = 8 / k; return Math.abs(dx) <= Math.max(min, b.w / 2) && Math.abs(dy) <= Math.max(min, b.h / 2) }
+    const all = live.filter(inside).reverse()
+    return all.find(i => selection.includes(i.clip.id) && i === all.find(a => selection.includes(a.clip.id)) && selection.length < 2 && all.indexOf(i) === 0)?.clip ?? all[0]?.clip
+  }
+  const items = live.filter(i => selection.includes(i.clip.id)), boxes = items.map(i => boxOf(i.clip, i.lt)), one = items.length === 1 && selection.length === 1 ? items[0] : null
+  const many = items.length > 1 ? around(boxes) : null
+
+  const down = (e: React.PointerEvent) => {
+    if (usePlayback.getState().playing) { player.pause(); return }
+    const [x, y] = point(e), c = hit(x, y), add = e.shiftKey || e.ctrlKey || e.metaKey
+    if (!c) { if (!add) select([]); return }
+    const had = selection.includes(c.id)
+    pickClip(p, c.id, add)
+    const ids = useEditor.getState().selection, base = useEditor.getState().project!, moving = activeItems(base, at).filter(i => ids.includes(i.clip.id)), key = `move${++serial}`
+    const frame = moving.length ? around(moving.map(i => boxOf(i.clip, i.lt))) : null
+    drag(e, (px, py, ev) => {
+      let dx = px / k, dy = py / k
+      if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
+      const l: typeof lines = {}
+      if (snap && !ev.altKey && frame) {
+        const tol = 7 / k
+        const best = (marks: number[], mine: number[], d: number) => { let b: { by: number; at: number } | undefined; for (const m of marks) for (const v of mine) { const by = m - (v + d); if (Math.abs(by) < tol && (!b || Math.abs(by) < Math.abs(b.by))) b = { by, at: m } } return b }
+        const sx = best([p.width / 2, 0, p.width], [(frame.l + frame.r) / 2, frame.l, frame.r], dx), sy = best([p.height / 2, 0, p.height], [(frame.t + frame.b) / 2, frame.t, frame.b], dy)
+        if (sx) { dx += sx.by; l.x = sx.at } if (sy) { dy += sy.by; l.y = sy.at }
+      }
+      setLines(l)
+      edit(d => { for (const id of ids) { const f = findClip(d, id); if (!f || f.track.locked || f.track.kind !== 'visual') continue; if (ids.length === 1) { const b0 = moving[0]; if (dx || f.clip.keys.x) setAnimated(f.clip, 'x', valueAt(b0.clip, 'x', b0.lt) + dx, b0.lt); if (dy || f.clip.keys.y) setAnimated(f.clip, 'y', valueAt(b0.clip, 'y', b0.lt) + dy, b0.lt) } else shift(f.clip, dx, dy) } }, key, base)
+    }, moved => { setLines({}); endMerge(); if (!moved && had && !add && ids.length > 1) select([c.id]) })
+  }
+  const scaleFrom = (e: React.PointerEvent, cx: number, cy: number) => {
+    const base = useEditor.getState().project!, ids = selection, key = `scale${++serial}`, [x0, y0] = point(e), d0 = Math.max(4 / k, Math.hypot(x0 - cx, y0 - cy))
+    drag(e, (_x, _y, ev) => {
+      const [x, y] = point(ev), f = Math.max(0.02, Math.hypot(x - cx, y - cy) / d0)
+      edit(d => { for (const id of ids) { const c = findClip(d, id)?.clip; if (!c || c.type === 'audio') continue
+        if (ids.length === 1) { setAnimated(c, 'scale', valueAt(c, 'scale', one!.lt) * f, one!.lt); continue }
+        c.scale *= f; c.keys.scale?.forEach(q => (q.v *= f)); c.x = cx + (c.x - cx) * f; c.y = cy + (c.y - cy) * f; c.keys.x?.forEach(q => (q.v = cx + (q.v - cx) * f)); c.keys.y?.forEach(q => (q.v = cy + (q.v - cy) * f)) } }, key, base)
+    }, endMerge)
+  }
+  const rotate = (e: React.PointerEvent) => {
+    const base = useEditor.getState().project!, { clip, lt } = one!, b = boxOf(clip, lt), key = `rot${++serial}`
+    drag(e, (_x, _y, ev) => { const [x, y] = point(ev); let a = (Math.atan2(y - b.y, x - b.x) * 180) / Math.PI + 90; a = ((a + 540) % 360) - 180; const near = Math.round(a / 45) * 45; if (ev.shiftKey) a = Math.round(a / 15) * 15; else if (snap && Math.abs(a - near) < 3) a = near
+      edit(d => setAnimated(findClip(d, clip.id)!.clip, 'rotation', Math.round(a * 10) / 10, lt), key, base) }, endMerge)
+  }
+  const side = (e: React.PointerEvent, sx: number, sy: number) => {
+    const base = useEditor.getState().project!, { clip, lt } = one!, b = boxOf(clip, lt), key = `side${++serial}`
+    drag(e, (px, py) => {
+      const [lx, ly] = turn(px / k, py / k, -b.r), dw = sx ? Math.max(-b.w + 8, lx * sx) : 0, dh = sy ? Math.max(-b.h + 8, ly * sy) : 0, [mx, my] = turn((dw * sx) / 2, (dh * sy) / 2, b.r)
+      edit(d => { const c = findClip(d, clip.id)!.clip
+        if (sx) c.w = clip.w + dw / b.s
+        if (sy) c.h = clip.h + dh / b.s
+        if (c.type !== 'text' && c.fit === 'contain') c.fit = 'cover' // pulling a side crops the picture instead of squashing it
+        shift(c, mx, my) }, key, base)
+    }, endMerge)
+  }
+  const css = (b: Box) => ({ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k, transform: `translate(-50%, -50%) rotate(${b.r}deg)` })
+  const tip = over && !selection.includes(over) ? live.find(i => i.clip.id === over) : null
+  return <div className="overlay" ref={root} onPointerDown={down} onPointerMove={e => { if (e.buttons) return; const [x, y] = point(e); setOver(hit(x, y)?.id ?? null) }} onPointerLeave={() => setOver(null)}
+    onDoubleClick={e => { const [x, y] = point(e), c = hit(x, y); if (c) { select([c.id]); if (c.type === 'text') requestAnimationFrame(() => { const el = document.getElementById('clip-text') as HTMLTextAreaElement | null; el?.focus(); el?.select() }) } }} style={{ cursor: over ? 'move' : 'default' }}>
+    {tip && <div className="hover-box" style={css(boxOf(tip.clip, tip.lt))} />}
+    {items.map((i, n) => <div key={i.clip.id} className={`sel-box ${one ? '' : 'part'}`} style={css(boxes[n])}>
+      {one && <>{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => <i key={`${x}${y}`} className="h corner" style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%`, cursor: x * y > 0 ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={e => scaleFrom(e, boxes[0].x, boxes[0].y)} />)}
+        {([[1, 0], [-1, 0], ...(one.clip.type === 'text' ? [] : [[0, 1], [0, -1]])] as number[][]).map(([x, y]) => <i key={`s${x}${y}`} className={`h ${x ? 'vert' : 'horz'}`} style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%` }} onPointerDown={e => side(e, x, y)} />)}
+        <i className="h turn" onPointerDown={rotate} /></>}</div>)}
+    {many && <div className="sel-box" style={css({ x: (many.l + many.r) / 2, y: (many.t + many.b) / 2, w: many.r - many.l, h: many.b - many.t, r: 0, s: 1 })}>{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => <i key={`${x}${y}`} className="h corner" style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%`, cursor: x * y > 0 ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={e => scaleFrom(e, (many.l + many.r) / 2, (many.t + many.b) / 2)} />)}</div>}
+    {lines.x !== undefined && <i className="line-x" style={{ left: lines.x * k }} />}{lines.y !== undefined && <i className="line-y" style={{ top: lines.y * k }} />}
+  </div>
+}
+
+const Clock = ({ p }: { p: Project }) => { const t = usePlayback(s => s.t); return <output className="clock" aria-label={tr('Time', 'Tempo')}>{fmtTime(t, p.fps)}<span>{fmtTime(projectDuration(p), p.fps)}</span></output> }
+function Transport({ p }: { p: Project }) {
+  const playing = usePlayback(s => s.playing), guides = useEditor(s => s.guides), video = p.kind === 'video'
+  const step = (n: number) => { player.pause(); player.jump(Math.max(0, Math.round(usePlayback.getState().t * p.fps + n) / p.fps)) }
+  return <div className="transport">
+    <div>{video && <Clock p={p} />}{!video && <output className="clock">{p.width} × {p.height}</output>}</div>
+    {video && <div className="play-set"><IconButton icon="start" label={tr('Go to the start', 'Ir para o início')} onClick={() => player.jump(0)} /><IconButton icon="keyPrev" label={tr('Previous frame', 'Quadro anterior')} onClick={() => step(-1)} />
+      <IconButton className="play" icon={playing ? 'pause' : 'play'} label={playing ? tr('Pause', 'Pausar') : tr('Play', 'Reproduzir')} onClick={player.toggle} /><IconButton icon="keyNext" label={tr('Next frame', 'Próximo quadro')} onClick={() => step(1)} /></div>}
+    <div className="right"><IconButton icon="grid" on={guides} label={tr('Guides', 'Guias')} onClick={() => useEditor.setState({ guides: !guides })} />
+      {video && <IconButton icon="camera" label={tr('Save this frame as an image', 'Salvar este quadro como imagem')} onClick={() => renderStill(p, Math.min(usePlayback.getState().t, Math.max(0, projectDuration(p) - 0.001))).then(b => download(b, fileName(p, 'png'))).catch(oops)} />}</div>
+  </div>
+}

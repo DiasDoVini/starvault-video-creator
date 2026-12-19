@@ -1,0 +1,246 @@
+// Starvault Video Creator, MCP server.
+// Agent <-stdio-> this process <-WebSocket on 127.0.0.1-> the editor open in the person's browser.
+// Projects stay in the browser. This process stores one thing: the pairing token.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { spawn } from 'node:child_process'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir } from 'node:os'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { WebSocketServer } from 'ws'
+import { z } from 'zod'
+
+const SITE = (process.env.STARVAULT_SITE || __SITE__).replace(/\/?$/, '/')
+const VERSION = __VERSION__
+const ORIGINS = new Set([new URL(SITE).origin, ...(process.env.STARVAULT_ORIGINS ?? '').split(',').filter(Boolean)])
+const MEDIA = new Set(['.mp4', '.mov', '.webm', '.mkv', '.m4v', '.mp3', '.wav', '.m4a', '.ogg', '.flac', '.aac', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'])
+const log = (...a) => console.error('[starvault]', ...a)
+
+/* ---------- pairing ---------- */
+const CONFIG = process.env.STARVAULT_CONFIG || join(homedir(), '.starvault-video-creator', 'agent.json')
+function loadToken() {
+  try { const { token } = JSON.parse(readFileSync(CONFIG, 'utf8')); if (/^[\w-]{16,64}$/.test(token)) return token } catch { /* first run */ }
+  const token = randomBytes(24).toString('base64url')
+  mkdirSync(dirname(CONFIG), { recursive: true })
+  writeFileSync(CONFIG, JSON.stringify({ token }), { mode: 0o600 })
+  return token
+}
+const TOKEN = loadToken()
+const sameToken = t => { const a = Buffer.from(String(t ?? '')), b = Buffer.from(TOKEN); return a.length === b.length && timingSafeEqual(a, b) }
+
+/* ---------- bridge to the page ---------- */
+let page = null, port = 0, seq = 0
+const calls = new Map(), files = new Map(), waiting = new Set()
+
+function allowed(req) {
+  const url = new URL(req.url, 'http://127.0.0.1')
+  const host = /^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? '')
+  return host && ORIGINS.has(req.headers.origin) && sameToken(url.searchParams.get('token')) ? url : null
+}
+const http = createServer(async (req, res) => {
+  const origin = req.headers.origin
+  if (ORIGINS.has(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type'); res.setHeader('Access-Control-Allow-Private-Network', 'true') }
+  const end = (code, text = '') => { res.writeHead(code, { 'Content-Type': 'text/plain' }); res.end(text) }
+  if (req.method === 'OPTIONS') return end(ORIGINS.has(origin) ? 204 : 403)
+  const url = allowed(req)
+  if (!url) return end(403, 'Not paired')
+  const [, kind, id] = url.pathname.split('/')
+  try {
+    if (req.method === 'GET' && kind === 'file' && files.has(id)) {
+      const f = files.get(id); files.delete(id) // one use
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.size, 'Cache-Control': 'no-store' })
+      return await pipeline(createReadStream(f.path), res)
+    }
+    const call = calls.get(Number(id))
+    if (req.method === 'POST' && kind === 'result' && call) {
+      if (call.saveTo) {
+        const part = `${call.saveTo}.${randomUUID().slice(0, 8)}.part`
+        try { await pipeline(req, createWriteStream(part, { flags: 'wx' })); renameSync(part, call.saveTo) } catch (e) { rmSync(part, { force: true }); throw e }
+      } else {
+        const parts = []; let n = 0
+        for await (const b of req) { n += b.length; if (n > 20e6) throw new Error('too large'); parts.push(b) }
+        call.data = Buffer.concat(parts)
+      }
+      return end(200, 'ok')
+    }
+    end(404)
+  } catch (e) { log(e.message); if (!res.headersSent) end(500, e.message); else res.destroy() }
+})
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64e6 })
+http.on('upgrade', (req, socket, head) => {
+  const url = allowed(req)
+  if (!url || url.pathname !== '/agent') { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return }
+  wss.handleUpgrade(req, socket, head, ws => {
+    page?.close(4001, 'another tab connected')
+    page = ws
+    for (const go of waiting) go()
+    ws.on('message', raw => {
+      let m; try { m = JSON.parse(raw) } catch { return }
+      const c = calls.get(m.id)
+      if (!c) return
+      if ('progress' in m) { c.alive(); c.onProgress?.(m.progress, m.note); return }
+      calls.delete(m.id); clearTimeout(c.timer)
+      'error' in m ? c.fail(new Error(m.error)) : c.ok({ ...c, result: m.result })
+    })
+    ws.on('close', () => {
+      if (page !== ws) return
+      page = null
+      for (const [id, c] of calls) { calls.delete(id); clearTimeout(c.timer); c.fail(new Error('The editor tab was closed or reloaded during the command')) }
+    })
+    ws.on('error', e => log(e.message))
+  })
+})
+const listen = p => new Promise((ok, fail) => { http.once('error', fail); http.listen(p, '127.0.0.1', () => { http.off('error', fail); ok(http.address().port) }) })
+const bridge = (async () => {
+  const first = Number(process.env.STARVAULT_PORT) || 47717
+  for (let p = first; p < first + 10; p++) try { return (port = await listen(p)) } catch (e) { if (e.code !== 'EADDRINUSE') throw e }
+  throw new Error(`Ports ${first} to ${first + 9} are all in use`)
+})()
+bridge.catch(e => log(e.message))
+
+const link = () => `${SITE}#/agents?port=${port}&token=${TOKEN}`
+const waitForPage = ms => new Promise(ok => { if (page) return ok(true); const go = () => { clearTimeout(t); waiting.delete(go); ok(true) }, t = setTimeout(() => { waiting.delete(go); ok(false) }, ms); waiting.add(go) })
+async function call(method, params = {}, { saveTo, onProgress, idle = 120000 } = {}) {
+  await bridge
+  // a page that was already paired reconnects by itself within a few seconds
+  if (!page && !(await waitForPage(4000))) throw new Error('The editor is not connected. Call open_editor, then ask the person to press "Allow" in the page that opens')
+  const id = ++seq
+  return new Promise((ok, fail) => {
+    const c = { ok, fail, saveTo, onProgress, alive: () => { clearTimeout(c.timer); c.timer = setTimeout(() => { calls.delete(id); fail(new Error(`${method} got no answer from the editor for ${idle / 1000} seconds`)) }, idle) } }
+    calls.set(id, c); c.alive()
+    page.send(JSON.stringify({ id, method, params }))
+  })
+}
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]
+  const p = spawn(cmd, args, { stdio: 'ignore', detached: true }); p.on('error', e => log(e.message)); p.unref()
+}
+
+/* ---------- tools ---------- */
+const server = new McpServer({ name: 'starvault-video-creator', version: VERSION }, {
+  instructions: `Edits videos and images for the game STARVAULT inside the Starvault Video Creator web app, live, while the person watches.
+Start with editor_status. If nothing is connected, call open_editor and wait for the person to allow it.
+Flow: create_project (or list_projects and open_project), search_assets, apply_template or add_clip, render_frame to look at the result, fix it, export.
+Read guide once before your first edit: it explains coordinates, layers and text. Prefer edit for several changes at once: it is one undo step and all or nothing.
+Always look at render_frame before saying that something is done.`,
+})
+const text = v => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v) }] })
+const READ = { readOnlyHint: true, openWorldHint: false }, WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+function tool(name, description, inputSchema, annotations, fn) {
+  server.registerTool(name, { description, inputSchema, annotations }, async (args, extra) => { try { return await fn(args ?? {}, extra) } catch (e) { return { ...text(e.message), isError: true } } })
+}
+const pass = (name, description, schema, annotations = WRITE) => tool(name, description, schema, annotations, async a => text((await call(name, a)).result))
+
+const sec = d => z.number().min(0).describe(d), color = z.string().describe('Hex or rgba(). Empty string for none')
+const anim = z.object({ type: z.enum(['none', 'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'zoom', 'pop', 'wipe', 'blur', 'glitch']), dur: z.number().min(0).max(10).optional() })
+const ease = z.enum(['linear', 'in', 'out', 'inout', 'back', 'hold'])
+const key = z.object({ t: sec('Seconds from the start of the clip'), v: z.number(), ease: ease.optional() })
+const textStyle = z.object({
+  text: z.string(), font: z.enum(['Teko', 'Orbitron', 'Saira', 'Impact', 'Arial']), size: z.number(), weight: z.number(), italic: z.boolean(), upper: z.boolean(), color, color2: color.describe('Second colour for a vertical gradient'),
+  align: z.enum(['left', 'center', 'right']), spacing: z.number(), lineHeight: z.number(), stroke: color, strokeWidth: z.number(), glow: color, glowSize: z.number(), bg: color, bgShape: z.enum(['none', 'box', 'slant', 'notch']), bgPad: z.number(), perLine: z.boolean(),
+}).partial()
+const clipFields = {
+  name: z.string(), start: sec('Seconds on the timeline'), duration: z.number().positive(), in: sec('Seconds to skip at the start of the source'), speed: z.number().min(0.1).max(8), loop: z.boolean(),
+  x: z.number().describe('Centre, in canvas pixels from the left'), y: z.number().describe('Centre, in canvas pixels from the top'), w: z.number(), h: z.number(), scale: z.number(), rotation: z.number().describe('Degrees'), opacity: z.number().min(0).max(1),
+  fit: z.enum(['cover', 'contain', 'fill']), panX: z.number().min(0).max(1).describe('Which side stays visible when fit is cover. 0 left, 1 right'), panY: z.number().min(0).max(1), flipH: z.boolean(), radius: z.number(),
+  blend: z.enum(['source-over', 'screen', 'lighter', 'multiply', 'overlay', 'soft-light', 'color-dodge']),
+  filters: z.object({ brightness: z.number(), contrast: z.number(), saturation: z.number(), hue: z.number(), blur: z.number() }).partial().describe('1 is neutral for brightness, contrast and saturation'),
+  border: color, borderWidth: z.number(), glow: color.describe('Outline glow that follows the shape of a cutout'), glowSize: z.number(), animIn: anim, animOut: anim,
+  transition: z.object({ type: z.enum(['none', 'fade', 'slide', 'push', 'wipe', 'diamond', 'zoom', 'glitch', 'flash', 'clash']), dur: z.number().min(0).max(10).optional() }).describe('Over the cut with the previous clip on the same track'),
+  volume: z.number().min(0).max(1), fadeIn: z.number(), fadeOut: z.number(), text: textStyle,
+  shape: z.object({ kind: z.enum(['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line']), fill: color, fill2: color, stroke: color, strokeWidth: z.number() }).partial(),
+  keys: z.object({ x: z.array(key), y: z.array(key), scale: z.array(key), rotation: z.array(key), opacity: z.array(key) }).partial().describe('Keyframes. They replace the plain value'),
+}
+const clipPatch = z.object(clipFields).partial()
+const newClip = { type: z.enum(['video', 'image', 'audio', 'text', 'shape']).optional().describe('Not needed when asset is given'), asset: z.string().optional().describe('From search_assets or import_media, such as kit:render-mars'), track: z.string().optional().describe('Track id. Leave out to place it above everything it overlaps'), ...clipPatch.shape }
+
+const GUIDE = `# Starvault Video Creator for agents
+**Canvas.** Pixels, origin at the top left. x and y are the CENTRE of a clip. w and h are its box before scale. A 1920×1080 project has its centre at 960,540.
+**Layers.** The first track is the bottom. Clips on one track never overlap. Leave out "track" and the clip goes above whatever it overlaps.
+**Time.** Seconds. A clip shows from start to start+duration. "in" skips the beginning of the source. Keyframe times count from the start of the clip.
+**Media.** Full-frame clips use fit "cover": to turn 16:9 gameplay vertical, keep w and h equal to the canvas and move panX (0 to 1) to frame the action. Hero renders, logos, skills and items are transparent cutouts.
+**Text.** Teko is the game's headline font, Orbitron is for small labels and numbers, Saira is for sentences. Text wraps at w and is centred on y. Style from the official shorts: Teko 700 italic, bgShape "slant", white on black, then dark text on #ffc53d.
+**Colours.** Violet #7a2bff, ink #0b0718, Order blue #1f7bff, Chaos red #e3263d, champion gold #ffc53d.
+**Motion.** animIn and animOut for overlays. "slide-right" means the clip travels to the right. transition works on the cut between neighbours on one track: "diamond" and "clash" are the Starvault ones. For a zoom on the action, keyframe scale from 1 to 1.3 and move x and y to keep the target on screen.
+**Sound.** Kit effects are in category "sfx". Gameplay clips have game audio: lower it to about 0.3 under a voice. There is no music in the kit.
+**Vertical safety.** In 1080×1920, TikTok and Shorts cover the bottom 20% and the right 12%. Keep text between y 200 and y 1500.
+**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, set_project, add_captions. Give a step "as": "name" and later steps can use "$name" as an id.
+**Check.** render_frame with several times returns one contact sheet. Look at the start, the middle of every animation and each cut.`
+
+tool('guide', 'How the canvas, layers, text, motion and colours work, with the Starvault style. Read once before the first edit.', {}, READ, async () => text(GUIDE))
+tool('editor_status', 'Whether the editor is connected, and what is open in it.', {}, READ, async () => {
+  await bridge
+  if (!page && !(await waitForPage(3000))) return text({ connected: false, next: 'Call open_editor' })
+  return text({ connected: true, ...(await call('status')).result })
+})
+tool('open_editor', 'Opens the editor in the default browser and waits for the person to allow the connection.', { wait: z.number().min(0).max(120).optional().describe('Seconds to wait, 45 by default') }, WRITE, async ({ wait = 45 }) => {
+  await bridge
+  if (page) return text({ connected: true, note: 'Already connected' })
+  openBrowser(link())
+  if (await waitForPage(wait * 1000)) return text({ connected: true, ...(await call('status')).result })
+  return text(`The page opened but nobody allowed the connection yet. Ask the person to press "Allow" in the Starvault Video Creator tab. If no tab opened, they can open this link: ${link()}`)
+})
+pass('list_formats', 'Canvas presets for YouTube, TikTok, Shorts, thumbnails and banners.', {}, READ)
+pass('list_templates', 'Ready-made Starvault scenes and their parameters.', {}, READ)
+pass('list_heroes', 'Heroes, their ids and accent colours.', {}, READ)
+pass('search_assets', 'Finds kit assets and imported media. Categories: gameplay, breakdown, trailer, render, portrait, skill, item, gear, model, npc, keyart, concept, screenshot, logo, stream, sfx, user.', {
+  query: z.string().optional().describe('English or Portuguese words'), type: z.enum(['image', 'video', 'audio']).optional(), category: z.string().optional(), hero: z.string().optional().describe('Hero id'), limit: z.number().int().optional(), offset: z.number().int().optional(),
+}, READ)
+tool('view_asset', 'Shows a kit asset: the picture, or a strip of ten frames for a video.', { asset: z.string() }, READ, async ({ asset }) => {
+  const r = await call('asset_preview', { asset })
+  return { content: [{ type: 'image', data: r.data.toString('base64'), mimeType: r.result.type }, { type: 'text', text: JSON.stringify(r.result.asset) }] }
+})
+pass('list_projects', 'Projects saved in this browser.', {}, READ)
+pass('create_project', 'Creates a project and opens it.', { name: z.string(), format: z.string().optional().describe('Id from list_formats, landscape by default'), kind: z.enum(['video', 'image']).optional(), width: z.number().optional(), height: z.number().optional(), fps: z.number().optional() })
+pass('open_project', 'Opens a saved project.', { id: z.string(), takeover: z.boolean().optional().describe('Move it here when another tab has it open') })
+pass('get_project', 'The open project: tracks and clips, without fields that have their default value.', {}, READ)
+pass('get_clip', 'Every field of one clip.', { id: z.string() }, READ)
+pass('set_project', 'Renames the project or changes its format, size, frame rate or background. Clips are re-fitted to a new size.', { name: z.string().optional(), format: z.string().optional(), width: z.number().optional(), height: z.number().optional(), fps: z.number().optional(), background: z.string().optional() })
+pass('apply_template', 'Adds a ready-made scene as normal, editable clips.', { template: z.string(), start: z.number().min(0).optional(), duration: z.number().optional(), params: z.record(z.string(), z.string()).optional() })
+pass('add_clip', 'Adds a video, image, sound, text or shape.', newClip)
+pass('update_clip', 'Changes any field of a clip, including its time and track.', { id: z.string(), track: z.string().optional(), patch: clipPatch })
+pass('set_keyframes', 'Replaces the keyframes of one property. An empty list removes the animation.', { id: z.string(), prop: z.enum(['x', 'y', 'scale', 'rotation', 'opacity']), keys: z.array(key) })
+pass('split_clip', 'Cuts a clip in two at a timeline time. Returns the right half.', { id: z.string(), at: sec('Timeline seconds') })
+pass('remove_clips', 'Deletes clips. ripple closes the gap. It can be undone.', { ids: z.array(z.string()), ripple: z.boolean().optional() }, { ...WRITE, destructiveHint: true })
+pass('add_track', 'Adds an empty track on top.', { kind: z.enum(['visual', 'audio']), name: z.string().optional() })
+pass('update_track', 'Renames, mutes, hides, locks or reorders a track.', { id: z.string(), name: z.string().optional(), muted: z.boolean().optional(), hidden: z.boolean().optional(), locked: z.boolean().optional(), layer: z.number().int().optional().describe('0 is the bottom') })
+pass('remove_track', 'Deletes a track and its clips. It can be undone.', { id: z.string() }, { ...WRITE, destructiveHint: true })
+pass('add_captions', 'Adds subtitles on their own track, from SRT text or a list.', { srt: z.string().optional(), captions: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })).optional(), style: clipPatch.optional() })
+pass('edit', 'Runs several changes as one undo step. If a step fails nothing changes.', { ops: z.array(z.object({ op: z.string(), as: z.string().optional() }).catchall(z.any())).min(1).max(200).describe('Example: [{"op":"add_clip","asset":"kit:jumppad","as":"a"},{"op":"update_clip","id":"$a","patch":{"volume":0.3}}]') })
+pass('undo', 'Undoes the last change.', {})
+pass('redo', 'Redoes the last undone change.', {})
+pass('select', 'Selects clips, so the person sees which ones you mean.', { ids: z.array(z.string()) })
+pass('seek', 'Moves the playhead.', { time: z.number().min(0) })
+tool('import_media', 'Brings a video, image or sound from this computer into the editor. It is stored in the browser and not uploaded.', { path: z.string().describe('Absolute path'), name: z.string().optional() }, WRITE, async ({ path, name }) => {
+  if (!isAbsolute(path)) throw new Error('path must be absolute')
+  if (!MEDIA.has(extname(path).toLowerCase())) throw new Error(`Not a supported media file. Use ${[...MEDIA].join(' ')}`)
+  if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`File not found: ${path}`)
+  const id = randomUUID(); files.set(id, { path, size: statSync(path).size })
+  try { return text((await call('import_media', { file: id, name: name ? name.replace(/\.\w+$/, '') + extname(path) : basename(path) }, { idle: 600000 })).result) } finally { files.delete(id) }
+})
+tool('render_frame', 'Renders the project at a time and returns the picture. Several times return one contact sheet.', { time: z.number().min(0).optional().describe('The playhead by default'), times: z.array(z.number().min(0)).max(12).optional(), width: z.number().optional() }, READ, async a => {
+  const r = await call('render_frame', a)
+  return { content: [{ type: 'image', data: r.data.toString('base64'), mimeType: r.result.type }] }
+})
+tool('export', 'Renders the final file and saves it on this computer. The browser does the work, so a long video takes a while.', {
+  path: z.string().describe('Absolute path ending in .mp4, .webm, .png, .jpg or .webp'), overwrite: z.boolean().optional(), height: z.number().optional().describe('Short side in pixels, such as 1080 or 720'), width: z.number().optional().describe('For images'), fps: z.number().optional(),
+  quality: z.enum(['draft', 'standard', 'high']).optional(), from: z.number().optional(), to: z.number().optional(), time: z.number().optional().describe('Which moment to save when the file is an image'), transparent: z.boolean().optional(),
+}, { ...WRITE, destructiveHint: true }, async ({ path, overwrite, ...a }, extra) => {
+  if (!isAbsolute(path)) throw new Error('path must be absolute')
+  const to = resolve(path), format = extname(to).slice(1).toLowerCase()
+  if (!['mp4', 'webm', 'png', 'jpg', 'webp'].includes(format)) throw new Error('The file name must end in .mp4, .webm, .png, .jpg or .webp')
+  if (!existsSync(dirname(to))) throw new Error(`Folder not found: ${dirname(to)}`)
+  if (existsSync(to) && !overwrite) throw new Error(`${to} already exists. Pass overwrite: true or choose another name`)
+  const progressToken = extra?._meta?.progressToken; let last = 0
+  const onProgress = (p, message) => { if (progressToken !== undefined && Date.now() - last > 1000) { last = Date.now(); extra.sendNotification({ method: 'notifications/progress', params: { progressToken, progress: p, total: 1, message } }).catch(() => {}) } }
+  const r = await call('export', { ...a, format }, { saveTo: to, onProgress })
+  return text({ saved: to, bytes: statSync(to).size, codec: r.result.codec })
+})
+
+await server.connect(new StdioServerTransport())
+log(`ready, version ${VERSION}`)
+const bye = () => { page?.close(); http.close(); process.exit(0) }
+process.stdin.on('end', bye); process.on('SIGINT', bye); process.on('SIGTERM', bye)

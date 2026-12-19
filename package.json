@@ -1,0 +1,47 @@
+{
+  "name": "starvault-video-creator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run mcp && tsc --noEmit && vite build",
+    "mcp": "node mcp/build.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "assets": "node scripts/make-sfx.mjs && python -X utf8 scripts/build_assets.py"
+  },
+  "dependencies": {
+    "@fontsource-variable/orbitron": "^5.3.1",
+    "@fontsource-variable/saira": "^5.3.1",
+    "@fontsource-variable/teko": "^5.3.1",
+    "immer": "^11.2.15",
+    "mediabunny": "^1.66.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  },
+  "description": "Video and image editor for STARVAULT creators. Runs in the browser.",
+  "author": "DiasDoVini",
+  "license": "MIT",
+  "homepage": "https://diasdovini.github.io/starvault-video-creator/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DiasDoVini/starvault-video-creator.git"
+  }
+}

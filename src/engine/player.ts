@@ -1,0 +1,125 @@
+// Live preview: media elements follow the playhead and the compositor paints them on the stage canvas.
+import { clipEnd, projectDuration } from '../model/ops'
+import type { Clip, Project } from '../model/types'
+import { useEditor, usePlayback } from '../store/editor'
+import { getAsset, useLibrary } from '../store/library'
+import { activeItems, drawFrame, loadFonts, sourceTime, type Frame } from './render'
+
+const images = new Map<string, HTMLImageElement>()
+/** Image for an asset, or null while it loads. Calls back when it is ready. */
+export function imageFor(ref: string | undefined, ready?: () => void): HTMLImageElement | null {
+  const a = getAsset(ref)
+  if (!a || !ref) return null
+  let im = images.get(a.src)
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = a.src; images.set(a.src, im); if (images.size > 120) images.delete(images.keys().next().value!) }
+  if (im.complete) return im.naturalWidth ? im : null
+  if (ready) im.addEventListener('load', ready, { once: true })
+  return null
+}
+
+interface Media { el: HTMLMediaElement; src: string; used: number }
+class Player {
+  private canvas: HTMLCanvasElement | null = null
+  private media = new Map<string, Media>()
+  private raf = 0; private base = 0; private began = 0; private queued = false
+
+  constructor() {
+    useEditor.subscribe((s, p) => {
+      if (s.project !== p.project) { if (!s.project) this.reset(); this.invalidate() }
+      if (s.stolen) this.pause()
+    })
+    usePlayback.subscribe((s, p) => { if (s.t !== p.t && !s.playing) this.invalidate() })
+    useLibrary.subscribe(() => this.invalidate())
+    void loadFonts().then(() => this.invalidate())
+  }
+  attach(canvas: HTMLCanvasElement | null) { this.canvas = canvas; this.invalidate() }
+  invalidate = () => {
+    if (this.queued || usePlayback.getState().playing) return
+    this.queued = true
+    requestAnimationFrame(() => { this.queued = false; const p = useEditor.getState().project; if (p) { const { t } = usePlayback.getState(); this.sync(p, t, false); this.paint(p, t) } })
+  }
+  toggle = () => (usePlayback.getState().playing ? this.pause() : this.play())
+  play = () => {
+    const p = useEditor.getState().project
+    if (!p || p.kind === 'image') return
+    const dur = projectDuration(p); let { t } = usePlayback.getState()
+    if (!dur) return
+    if (t >= dur - 0.02) t = 0
+    this.base = t; this.began = performance.now()
+    usePlayback.setState({ playing: true, t })
+    cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.tick)
+  }
+  pause = () => { cancelAnimationFrame(this.raf); usePlayback.setState({ playing: false }); for (const m of this.media.values()) m.el.pause(); this.invalidate() }
+  /** Moves the playhead without stopping playback. */
+  jump(t: number) { this.base = Math.max(0, t); this.began = performance.now(); usePlayback.setState({ t: this.base }) }
+
+  private tick = () => {
+    const p = useEditor.getState().project
+    if (!p || !usePlayback.getState().playing) return
+    const dur = projectDuration(p), t = this.base + (performance.now() - this.began) / 1000
+    if (t >= dur) { usePlayback.setState({ t: dur }); this.pause(); return }
+    usePlayback.setState({ t })
+    this.sync(p, t, true); this.paint(p, t)
+    this.raf = requestAnimationFrame(this.tick)
+  }
+
+  private element(c: Clip): HTMLMediaElement | null {
+    const a = getAsset(c.asset)
+    if (!a) return null
+    let m = this.media.get(c.id)
+    if (m && m.src !== a.src) { this.drop(c.id); m = undefined }
+    if (!m) {
+      const el = document.createElement(c.type === 'audio' ? 'audio' : 'video')
+      el.preload = 'auto'; el.src = a.src; el.preservesPitch = false
+      if (el instanceof HTMLVideoElement) el.playsInline = true
+      el.addEventListener('seeked', this.invalidate); el.addEventListener('loadeddata', this.invalidate)
+      m = { el, src: a.src, used: 0 }; this.media.set(c.id, m)
+    }
+    m.used = performance.now()
+    return m.el
+  }
+  private drop(id: string) { const m = this.media.get(id); if (!m) return; m.el.pause(); m.el.removeAttribute('src'); m.el.load(); this.media.delete(id) }
+  private reset() { for (const id of [...this.media.keys()]) this.drop(id) }
+
+  private sync(p: Project, t: number, playing: boolean) {
+    const live = new Map<string, { c: Clip; lt: number; muted: boolean }>()
+    for (const tr of p.tracks) for (const c of tr.clips)
+      if ((c.type === 'audio' || c.type === 'video') && c.start <= t + 1e-6 && t < clipEnd(c) && (c.type === 'audio' ? !tr.muted : !tr.hidden || !tr.muted)) live.set(c.id, { c, lt: t - c.start, muted: tr.muted })
+    // the outgoing clip of a running transition keeps playing silently
+    for (const it of activeItems(p, t)) if (it.prev?.clip.type === 'video') live.set(it.prev.clip.id, { c: it.prev.clip, lt: it.prev.lt, muted: true })
+    for (const { c, lt, muted } of live.values()) {
+      const el = this.element(c)
+      if (!el) continue
+      const a = getAsset(c.asset), want = sourceTime(c, lt, a?.duration), end = !c.loop && a?.duration && c.in + lt * c.speed >= a.duration
+      el.volume = muted ? 0 : gainAt(c, lt)
+      if (playing && !end) {
+        if (el.playbackRate !== c.speed) el.playbackRate = c.speed
+        if (Math.abs(el.currentTime - want) > 0.18 && !el.seeking) el.currentTime = want
+        if (el.paused) el.play().catch(() => {})
+      } else { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - want) > 0.008 && !el.seeking) el.currentTime = want }
+    }
+    for (const [id, m] of this.media) if (!live.has(id) && !m.el.paused) m.el.pause()
+    if (playing) for (const tr of p.tracks) for (const c of tr.clips) // warm up what comes next
+      if ((c.type === 'audio' || c.type === 'video') && c.start > t && c.start < t + 2 && !live.has(c.id)) { const el = this.element(c); if (el && Math.abs(el.currentTime - c.in) > 0.02 && !el.seeking) el.currentTime = c.in }
+    if (this.media.size > 14) [...this.media].filter(([id]) => !live.has(id)).sort((a, b) => a[1].used - b[1].used).slice(0, this.media.size - 10).forEach(([id]) => this.drop(id))
+  }
+
+  private frame = (c: Clip): Frame | null => {
+    if (c.type === 'image') { const im = imageFor(c.asset, this.invalidate); return im && { img: im, w: im.naturalWidth, h: im.naturalHeight } }
+    const el = this.media.get(c.id)?.el
+    return el instanceof HTMLVideoElement && el.readyState >= 2 ? { img: el, w: el.videoWidth, h: el.videoHeight } : null
+  }
+  private paint(p: Project, t: number) {
+    const cv = this.canvas
+    if (!cv) return
+    const rect = cv.getBoundingClientRect(), want = Math.round(Math.min(p.width, Math.max(320, rect.width * Math.min(devicePixelRatio, 2)))), wh = Math.round((want * p.height) / p.width)
+    if (cv.width !== want || cv.height !== wh) { cv.width = want; cv.height = wh }
+    const ctx = cv.getContext('2d')!
+    ctx.setTransform(cv.width / p.width, 0, 0, cv.height / p.height, 0, 0)
+    // the very end shows the last frame instead of an empty canvas
+    const dur = projectDuration(p)
+    drawFrame(ctx, p, dur && t >= dur ? dur - 0.001 : t, this.frame)
+  }
+}
+export const gainAt = (c: Clip, lt: number) => Math.max(0, Math.min(1, c.volume * Math.min(1, c.fadeIn ? lt / c.fadeIn : 1) * Math.min(1, c.fadeOut ? (c.duration - lt) / c.fadeOut : 1)))
+export const player = new Player()

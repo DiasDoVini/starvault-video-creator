@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react'
+import { useLink } from '../agent/link'
+import { download, fileName, renderStill } from '../engine/export'
+import { player } from '../engine/player'
+import { tr } from '../i18n'
+import { clipEnd, projectDuration } from '../model/ops'
+import type { Project } from '../model/types'
+import { closeProject, edit, endMerge, openProject, redo, select, setCoverMaker, undo, useEditor, usePlayback } from '../store/editor'
+import { getAsset, loadLibrary, packProject, useLibrary } from '../store/library'
+import { ExportDialog } from './ExportDialog'
+import { Inspector } from './Inspector'
+import { Library, addAsset, importFiles } from './Library'
+import { Stage } from './Stage'
+import { Timeline, rows } from './Timeline'
+import { copy, duplicate, nudge, paste, pickClip, remove, split } from './act'
+import { Icon, IconButton, Menu, oops } from './bits'
+
+setCoverMaker(p => renderStill(p, projectDuration(p) * 0.35, { width: p.width >= p.height ? 480 : 270, type: 'image/webp', quality: 0.8 }))
+
+const typing = (e: Event) => { const t = e.target as HTMLElement; return t.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select') || !!t.closest?.('dialog') }
+function keys(e: KeyboardEvent) {
+  const p = useEditor.getState().project
+  if (!p || typing(e) || document.querySelector('dialog[open]')) return
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), { t } = usePlayback.getState(), big = e.shiftKey, image = p.kind === 'image'
+  const cuts = () => [...new Set(p.tracks.flatMap(x => x.clips).flatMap(c => [c.start, clipEnd(c)]))].sort((a, b) => a - b)
+  const to = (n: number | undefined) => { if (n !== undefined) { player.pause(); player.jump(n) } }
+  const act: (() => void) | undefined =
+    mod && k === 'z' ? (big ? redo : undo) : mod && k === 'y' ? redo : mod && k === 'd' ? duplicate : mod && k === 'c' ? copy : mod && k === 'x' ? () => { copy(); remove() } : mod && k === 'a' ? () => select(p.tracks.filter(x => !x.locked).flatMap(x => x.clips.map(c => c.id)))
+      : mod || e.altKey ? undefined
+        : e.key === ' ' ? ((e.target as HTMLElement).matches('button, summary, a, input') ? undefined : player.toggle) : k === 's' ? split : e.key === 'Delete' || e.key === 'Backspace' ? () => remove(big) : e.key === 'Escape' ? () => select([])
+          : e.key.startsWith('Arrow') && (e.target as HTMLElement).matches('input') ? undefined
+            : e.key === 'ArrowLeft' ? () => (image ? nudge(big ? -10 : -1, 0) : to((Math.round(t * p.fps) - (big ? p.fps : 1)) / p.fps)) : e.key === 'ArrowRight' ? () => (image ? nudge(big ? 10 : 1, 0) : to((Math.round(t * p.fps) + (big ? p.fps : 1)) / p.fps))
+              : e.key === 'ArrowUp' ? () => (image ? nudge(0, big ? -10 : -1) : to(cuts().filter(x => x < t - 0.01).at(-1))) : e.key === 'ArrowDown' ? () => (image ? nudge(0, big ? 10 : 1) : to(cuts().find(x => x > t + 0.01)))
+                : e.key === 'Home' ? () => to(0) : e.key === 'End' ? () => to(projectDuration(p)) : k === '+' || k === '=' ? () => useEditor.setState(s => ({ zoom: Math.min(400, s.zoom * 1.3) })) : k === '-' ? () => useEditor.setState(s => ({ zoom: Math.max(3, s.zoom / 1.3) })) : undefined
+  if (act) { e.preventDefault(); act() }
+}
+const pasted = (e: ClipboardEvent) => { if (!useEditor.getState().project || typing(e)) return; const f = [...(e.clipboardData?.files ?? [])]; e.preventDefault(); if (f.length) void importFiles(f, {}); else paste() }
+
+export function Editor({ id }: { id: string }) {
+  const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'busy'>('loading'), p = useEditor(s => s.project), stolen = useEditor(s => s.stolen), [out, setOut] = useState(false), [drop, setDrop] = useState(false), [pane, setPane] = useState<'library' | 'stage' | 'inspector'>('stage'), [tall, setTall] = useState(() => Number(localStorage.getItem('starvault-timeline')) || 250), ready = useLibrary(s => s.ready)
+  const open = (steal: boolean) => { setState('loading'); openProject(id, steal).then(setState).catch(e => { oops(e); setState('missing') }) }
+  useEffect(() => {
+    let live = true
+    // a short wait lets React's double mount and the previous screen release the project first
+    void loadLibrary().then(() => (live ? openProject(id) : null)).then(r => { if (live && r) setState(r) }).catch(e => { oops(e); setState('missing') })
+    return () => { live = false; if (useEditor.getState().project?.id === id) { player.pause(); void closeProject() } } // an agent may have opened the next project already
+  }, [id])
+  useEffect(() => { addEventListener('keydown', keys); addEventListener('paste', pasted); return () => { removeEventListener('keydown', keys); removeEventListener('paste', pasted) } }, [])
+  useEffect(() => { if (p) document.title = `${p.name} · Starvault Video Creator` }, [p?.name]) // eslint-disable-line
+
+  if (stolen || state === 'busy') return <Notice title={tr('This project is open in another tab', 'Este projeto está aberto em outra aba')} text={tr('Only one tab can edit it at a time, so nothing gets overwritten.', 'Só uma aba pode editar de cada vez, para nada ser sobrescrito.')} action={tr('Edit here', 'Editar aqui')} run={() => open(true)} />
+  if (state === 'missing') return <Notice title={tr('This project is not in this browser', 'Este projeto não está neste navegador')} text={tr('Projects are saved per browser and device. Open its project file to bring it here.', 'Os projetos ficam salvos em cada navegador e aparelho. Abra o arquivo do projeto para trazê-lo para cá.')} />
+  if (!p || p.id !== id || !ready) return <div className="notice"><span className="spinner" /><p>{tr('Opening the project', 'Abrindo o projeto')}</p></div>
+
+  const image = p.kind === 'image'
+  const resize = (e: React.PointerEvent) => { const y = e.clientY, from = tall, el = e.currentTarget; el.setPointerCapture(e.pointerId); const go = (ev: Event) => setTall(Math.max(140, Math.min(innerHeight - 300, from + y - (ev as PointerEvent).clientY))), end = () => { el.removeEventListener('pointermove', go); setTall(v => { localStorage.setItem('starvault-timeline', String(v)); return v }) }; el.addEventListener('pointermove', go); el.addEventListener('pointerup', end, { once: true }) }
+  return <div className={`editor ${image ? 'is-image' : ''} pane-${pane}`} style={{ ['--tl' as string]: `${tall}px` }}
+    onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrop(true) } else if (e.dataTransfer.types.includes('text/x-starvault')) e.preventDefault() }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false) }}
+    onDrop={e => { setDrop(false); const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (a) { e.preventDefault(); const r = document.querySelector('.screen')?.getBoundingClientRect(), t = usePlayback.getState().t; if (r && (e.target as HTMLElement).closest('.stage')) addAsset(a, a.type === 'image' && a.alpha ? { start: t, x: ((e.clientX - r.left) / r.width) * p.width, y: ((e.clientY - r.top) / r.height) * p.height } : { start: t }) } else if (e.dataTransfer.files.length) { e.preventDefault(); void importFiles([...e.dataTransfer.files], {}) } }}>
+    <TopBar p={p} onExport={() => setOut(true)} />
+    <Library /><Stage /><Inspector />
+    {image ? null : <div className="tl-wrap"><i className="tl-grip" onPointerDown={resize} /><Timeline /></div>}
+    {image && <Layers p={p} />}
+    <nav className="panes">{([['library', tr('Add', 'Adicionar'), 'plus'], ['stage', tr('Preview', 'Prévia'), 'film'], ['inspector', tr('Adjust', 'Ajustar'), 'template']] as const).map(([k, l, i]) => <button type="button" key={k} aria-pressed={pane === k} onClick={() => setPane(k)}><Icon name={i} />{l}</button>)}</nav>
+    {drop && <div className="drop"><strong>{tr('Drop to import', 'Solte para importar')}</strong></div>}
+    {out && <ExportDialog onClose={() => setOut(false)} />}
+  </div>
+}
+
+const Notice = ({ title, text, action, run }: { title: string; text: string; action?: string; run?: () => void }) => <div className="notice"><h1>{title}</h1><p>{text}</p><div className="row"><a className="btn" href="#/">{tr('Back to projects', 'Voltar aos projetos')}</a>{action && <button type="button" className="btn primary" onClick={run}>{action}</button>}</div></div>
+
+function TopBar({ p, onExport }: { p: Project; onExport: () => void }) {
+  const save = useEditor(s => s.save), past = useEditor(s => s.past.length), future = useEditor(s => s.future.length), link = useLink(), [name, setName] = useState<string | null>(null)
+  const put = () => { if (name?.trim() && name !== p.name) { endMerge(); edit(d => { d.name = name.trim().slice(0, 120) }); endMerge() } setName(null) }
+  return <header className="topbar">
+    <a className="icon-btn" href="#/" aria-label={tr('Back to projects', 'Voltar aos projetos')} title={tr('Back to projects', 'Voltar aos projetos')}><Icon name="back" /></a>
+    <input className="title" value={name ?? p.name} aria-label={tr('Project name', 'Nome do projeto')} onChange={e => setName(e.target.value)} onBlur={put} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setName(null); requestAnimationFrame(() => (e.target as HTMLElement).blur()) } }} />
+    <span className={`save ${save}`} role="status">{save === 'saved' ? tr('Saved in this browser', 'Salvo neste navegador') : save === 'saving' ? tr('Saving', 'Salvando') : tr('Not saved: the browser is out of space', 'Não salvo: o navegador está sem espaço')}</span>
+    <span className="spacer" />
+    {link.state === 'on' && <a href="#/agents" className={`agent-chip ${link.busy ? 'busy' : ''}`}><Icon name="agent" size={16} />{link.busy ? link.busy.replace(/_/g, ' ') : tr('Agent connected', 'Agente conectado')}</a>}
+    <IconButton icon="undo" label={tr('Undo (Ctrl+Z)', 'Desfazer (Ctrl+Z)')} disabled={!past} onClick={undo} /><IconButton icon="redo" label={tr('Redo (Ctrl+Y)', 'Refazer (Ctrl+Y)')} disabled={!future} onClick={redo} />
+    <Menu label={tr('Project options', 'Opções do projeto')} items={[{ label: tr('Save as file', 'Salvar como arquivo'), run: () => { packProject(p).then(b => download(b, fileName(p, 'starvault'))).catch(oops) } }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => select([]) }]} />
+    <button type="button" className="btn primary" onClick={onExport}>{tr('Export', 'Exportar')}</button>
+  </header>
+}
+
+/** Image projects have layers instead of time. */
+function Layers({ p }: { p: Project }) {
+  const selection = useEditor(s => s.selection), list = rows(p).filter(t => t.clips.length)
+  const move = (id: string, by: number) => edit(d => { const i = d.tracks.findIndex(t => t.id === id), j = i + by; if (j >= 0 && j < d.tracks.length) { const [t] = d.tracks.splice(i, 1); d.tracks.splice(j, 0, t) } })
+  return <section className="layers" aria-label={tr('Layers', 'Camadas')}><h2>{tr('Layers', 'Camadas')}</h2>
+    {!list.length && <p className="empty">{tr('Nothing here yet. Add a scene, a hero or text from the library.', 'Nada aqui ainda. Adicione uma cena, um herói ou um texto da biblioteca.')}</p>}
+    <ul>{list.map((t, i) => { const c = t.clips[0], a = getAsset(c.asset); return <li key={t.id} className={`${selection.includes(c.id) ? 'on' : ''} ${t.hidden ? 'off' : ''}`}>
+      <button type="button" className="layer" onClick={e => (e.shiftKey || e.ctrlKey || e.metaKey ? pickClip(p, c.id, true) : select([c.id]))}><span className="pic">{a?.thumb ? <img src={a.thumb} alt="" /> : <Icon name={c.type === 'text' ? 'text' : 'hero'} size={18} />}</span><span>{c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name}</span></button>
+      <IconButton icon="up" label={tr('Bring forward', 'Trazer para frente')} disabled={!i} onClick={() => move(t.id, 1)} /><IconButton icon="down" label={tr('Send backward', 'Enviar para trás')} disabled={i === list.length - 1} onClick={() => move(t.id, -1)} />
+      <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} on={t.hidden} label={t.hidden ? tr('Show', 'Mostrar') : tr('Hide', 'Ocultar')} onClick={() => edit(d => { const x = d.tracks.find(y => y.id === t.id)!; x.hidden = !x.hidden })} /><IconButton icon={t.locked ? 'lock' : 'unlock'} on={t.locked} label={t.locked ? tr('Unlock', 'Desbloquear') : tr('Lock', 'Bloquear')} onClick={() => edit(d => { const x = d.tracks.find(y => y.id === t.id)!; x.locked = !x.locked })} /></li> })}</ul></section>
+}

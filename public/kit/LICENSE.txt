@@ -1,0 +1,8 @@
+The files in this folder are NOT covered by the MIT license of this project.
+
+STARVAULT, its logos, art, video and sound belong to Theia Games. They come from
+the STARVAULT Creator & Press Kit and were resized and compressed for the web.
+Exception: the sounds in audio/ whose names start with "sfx-" were generated for
+this project by scripts/make-sfx.mjs and are MIT licensed like the code.
+
+This is a community tool. It is not made, endorsed or sponsored by Theia Games.
