@@ -117,10 +117,10 @@ function applyAnim(m: Mod, a: Anim, q: number, leaving: boolean, w: number, h: n
 
 const hash = (n: number) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) }
 
-function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, H: number) {
+function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, H: number, motion = true) {
   const m = still(), bw = Math.min(W * 0.5, c.w * 0.5 + W * 0.08), bh = Math.min(H * 0.5, c.h * 0.5 + H * 0.06)
-  if (c.animIn.dur > 0) applyAnim(m, c.animIn, lt / c.animIn.dur, false, bw, bh)
-  if (c.animOut.dur > 0) applyAnim(m, c.animOut, (c.duration - lt) / c.animOut.dur, true, bw, bh)
+  if (motion && c.animIn.dur > 0) applyAnim(m, c.animIn, lt / c.animIn.dur, false, bw, bh)
+  if (motion && c.animOut.dur > 0) applyAnim(m, c.animOut, (c.duration - lt) / c.animOut.dur, true, bw, bh)
   const alpha = valueAt(c, 'opacity', lt) * Math.max(0, Math.min(1, m.a))
   if (alpha <= 0.001 || m.wipe <= 0) return
   const frame = c.type === 'video' || c.type === 'image' ? getFrame(c, lt) : null
@@ -248,7 +248,9 @@ export function drawFrame(ctx: Ctx, p: Project, t: number, get: GetFrame, opts: 
   ctx.beginPath(); ctx.rect(0, 0, p.width, p.height); ctx.clip()
   if (opts.transparent) ctx.clearRect(0, 0, p.width, p.height); else { ctx.fillStyle = p.background || '#000'; ctx.fillRect(0, 0, p.width, p.height) }
   ctx.imageSmoothingQuality = 'high'
-  for (const it of activeItems(p, t)) it.p < 1 ? drawTransition(ctx, it, get, p.width, p.height) : drawClip(ctx, it.clip, it.lt, get, p.width, p.height)
+  // an image has no time, so entrances, exits and transitions would stop on their first frame, where nothing shows yet
+  const motion = p.kind !== 'image'
+  for (const it of activeItems(p, t)) it.p < 1 && motion ? drawTransition(ctx, it, get, p.width, p.height) : drawClip(ctx, it.clip, it.lt, get, p.width, p.height, motion)
   ctx.restore()
 }
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { clipEnd, dropClip, findClip, insertClip, moveClips, newClip, newProject, parseSrt, patchClip, projectDuration, readProject, removeClips, resizeProject, sampleKeys, setKey, setSpeed, splitClip, trimClip, valueAt } from '../src/model/ops'
+import { drawFrame } from '../src/engine/render'
 import { TEMPLATES, applyTemplate, updateScene } from '../src/model/templates'
 import type { Clip, Project } from '../src/model/types'
 
@@ -87,3 +88,12 @@ it('keeps the layout when the format changes', () => {
   const v = p.tracks[0].clips[0]; expect([v.w, v.h, v.x, v.y]).toEqual([1080, 1920, 540, 960]); expect(t.y).toBeCloseTo(177.8, 0); expect(t.x).toBe(540)
 })
 it('reads SRT', () => expect(parseSrt('1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Oi</i>\r\n\r\n2\n00:01:00.5 --> 00:01:02.000\na\nb\n\nbad')).toEqual([{ start: 1.5, end: 3, text: 'Oi' }, { start: 60.5, end: 62, text: 'a\nb' }]))
+it('draws entrances and transitions as finished in an image, where time stands still', () => {
+  const drawn = (kind: 'image' | 'video') => {
+    const p = newProject({ kind }); insertClip(p, newClip('shape', p, { start: 0, duration: 1, animIn: { type: 'fade', dur: 0.4 }, transition: { type: 'fade', dur: 0.4 } }))
+    let fills = 0
+    const ctx = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, { get: (o, k) => k === 'fill' ? () => { fills++ } : k in o ? o[k as string] : () => ({ a: 1, b: 0, c: 0, d: 1, addColorStop() {} }), set: (o, k, v) => { o[k as string] = v; return true } })
+    drawFrame(ctx as never, p, 0, () => null); return fills
+  }
+  expect(drawn('image')).toBeGreaterThan(0); expect(drawn('video')).toBe(0)
+})
