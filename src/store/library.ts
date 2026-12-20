@@ -41,7 +41,7 @@ export function getAsset(ref?: string): Asset | undefined {
   const i = ref.indexOf(':'), id = ref.slice(i + 1)
   return ref.slice(0, i) === 'kit' ? kitById.get(id) : userById.get(id)
 }
-export const refOf = (a: Asset) => `${userById.has(a.id) ? 'user' : 'kit'}:${a.id}`
+export const refOf = (a: Asset) => `${a.cat === 'user' ? 'user' : 'kit'}:${a.id}`
 
 const fetched = new Map<string, Promise<Blob>>()
 /** The whole file. Kit files are downloaded once and kept for the session. */
@@ -140,7 +140,10 @@ export async function adoptMedia(rows: MediaRow[]): Promise<number> {
   useLibrary.setState(s => ({ user: [...added, ...s.user] }))
   return added.length
 }
+/** Told when a file of the person is gone, to drop what was made from it. */
+export const onForget = new Set<(ref: string) => void>()
 function forget(id: string) {
+  for (const fn of onForget) fn(`user:${id}`)
   userById.delete(id); blobs.delete(id)
   for (const k of [id, `${id}/thumb`, `${id}/strip`]) { const u = urls.get(k); if (u) URL.revokeObjectURL(u); urls.delete(k) }
 }

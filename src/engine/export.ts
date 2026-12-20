@@ -7,7 +7,7 @@ import { tr } from '../i18n'
 import { clipEnd, projectDuration } from '../model/ops'
 import type { Clip, Project } from '../model/types'
 import { levelAt, type Point } from '../model/voice'
-import { assetBlob, getAsset } from '../store/library'
+import { assetBlob, getAsset, onForget } from '../store/library'
 import { missed } from './chroma'
 import { duckOf } from './duck'
 import { activeItems, drawFrame, loadFonts, sourceTime, type Ctx, type Frame } from './render'
@@ -22,6 +22,8 @@ function bitmap(ref: string) {
   }
   return p
 }
+// pictures of a scene that was only looked at leave the memory soon after. A drawing that is still going on has time to end
+onForget.add(ref => { const b = bitmaps.get(ref); bitmaps.delete(ref); setTimeout(() => void b?.then(x => x.close(), () => {}), 3000) })
 export const openInput = async (ref: string) => new Input({ source: new BlobSource(await assetBlob(ref)), formats: ALL_FORMATS })
 
 function sampleFrame(s: VideoSample): Frame {

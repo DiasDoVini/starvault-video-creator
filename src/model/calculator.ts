@@ -73,7 +73,7 @@ export function readSaved(raw: unknown, lib: TemplateLibrary): Saved[] {
     let id = word(o.id, 40) || `n${i + 1}`
     while (seen.has(id)) id += '-2'
     seen.add(id)
-    return [{ ...r, id, name: word(o.name), at: whole(o.at, 0, 0, 9e15) }]
+    return [{ ...r, id, name: word(o.name), at: whole(o.at, 0, 0, 8.64e15) }]
   })
 }
 /** Text a person pasted. Throws when it is not JSON or has nothing of the calculator in it. */

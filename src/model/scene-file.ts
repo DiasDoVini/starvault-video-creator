@@ -11,6 +11,10 @@ export const LIMITS = {
   /** Bytes of the file, of one picture, and of the description of the scene. */
   file: 16e6, picture: 4e6, json: 600e3,
   pictures: 12, side: 4096, tracks: 80, keys: 3000, text: 1000,
+  /** Pixels of all the pictures together, because they take memory as if they were not compressed. */
+  pixels: 48e6,
+  /** How much there is to draw: each word counts, and more when it glows or is blurred. */
+  work: 3000,
   /** Characters of a link, and bytes it may become when it is opened. */
   link: 8000, linkJson: 250e3,
   /** Scenes in the gallery's list. */
@@ -30,6 +34,7 @@ const words = (s: string, max: number) => s.slice(0, max).replace(/[\u0000-\u000
 const tagOf = (v: unknown): SceneTag => SCENE_TAGS.find(t => t[0] === v)?.[0] ?? 'other'
 const opt = <K extends string>(k: K, v: string) => (v ? ({ [k]: v } as Record<K, string>) : {})
 
+const workOf = (c: Clip) => (c.text ? Math.max(1, c.text.text.split(/\s+/).length) * (1 + (c.text.glow && c.text.glowSize ? 2 : 0) + (c.filters.blur || [c.animIn.type, c.animOut.type].some(a => a === 'blur' || a === 'glitch') ? 5 : 0)) : 1)
 /** Rebuilds a scene from anything. `own` are the pictures that came with it. With the library, media that is not in the kit is left out. */
 export function readScene(raw: unknown, own: Set<string> = new Set(), lib?: TemplateLibrary): SceneTemplate {
   const r = obj(raw), rp = obj(r.project), tracks = list(rp.tracks).map(obj)
@@ -53,6 +58,7 @@ export function readScene(raw: unknown, own: Set<string> = new Set(), lib?: Temp
   project.tracks = project.tracks.filter(t => t.clips.length)
   const all = clipsOf(project)
   if (!all.length) fail('empty')
+  if (all.reduce((n, c) => n + workOf(c), 0) > LIMITS.work) fail('too-big')
   const first = Math.min(...all.map(c => c.start)); for (const c of all) c.start -= first
   if (project.kind === 'video' && projectDuration(project) > MAX_SECONDS) fail('too-long')
   return { id: typeof r.id === 'string' && /^[\w-]{1,40}$/.test(r.id) ? r.id : uid('s'), name: project.name, ...opt('namePt', plain(r.namePt, 80)), author: plain(r.author, 60), about: plain(r.about, 200), ...opt('aboutPt', plain(r.aboutPt, 200)), tag: tagOf(r.tag), project, fields: readFields(r.fields, all) }
@@ -61,7 +67,7 @@ function readFields(raw: unknown, all: Clip[]): SceneField[] {
   const seen = new Set<string>(), by = new Map(all.map(c => [c.id, c])), groups = new Set(all.flatMap(c => (c.group && c.tpl ? [c.group] : []))), out: SceneField[] = []
   const fits: Record<SceneField['kind'], (c: Clip) => boolean> = { text: c => !!c.text, hero: c => c.type === 'image', skill: c => c.type === 'image', item: c => c.type === 'image', image: c => c.type === 'image', place: c => !!c.slot, color: () => true }
   for (const f of list(raw).slice(0, MAX_FIELDS).map(obj)) {
-    const key = typeof f.key === 'string' && /^[a-z][a-z\d]{0,23}$/.test(f.key) ? f.key : '', kind = FIELD_KINDS.find(k => k === f.kind)
+    const key = typeof f.key === 'string' && /^[a-z][a-z\d]{0,23}$/.test(f.key) && !(f.key in Object.prototype) ? f.key : '', kind = FIELD_KINDS.find(k => k === f.kind)
     if (!key || !kind || seen.has(key)) continue
     const clips = [...new Set(list(f.clips).slice(0, MAX_CLIPS))].filter((id): id is string => typeof id === 'string' && !!by.get(id) && fits[kind](by.get(id)!))
     const params = list(f.params).slice(0, 40).flatMap((q): [string, string][] => (Array.isArray(q) && groups.has(q[0] as string) && typeof q[1] === 'string' && /^\w{1,40}$/.test(q[1]) && !isBrandKey(q[1]) ? [[q[0] as string, q[1]]] : []))
@@ -153,7 +159,7 @@ export async function readSceneFile(file: Blob, lib?: TemplateLibrary): Promise<
   let head: Raw = {}, pos = from + n
   try { head = obj(JSON.parse(await b.slice(from, pos).text())) } catch { fail('damaged') }
   if (typeof head.v === 'number' && head.v > 1) fail('newer')
-  const rows = list(head.pictures).map(obj), pictures: ScenePicture[] = [], ids = new Map<string, string>()
+  const rows = list(head.pictures).map(obj), pictures: ScenePicture[] = [], ids = new Map<string, string>(); let pixels = 0
   if (rows.length > LIMITS.pictures) fail('too-big')
   for (const r of rows) {
     const size = r.size as number
@@ -161,6 +167,7 @@ export async function readSceneFile(file: Blob, lib?: TemplateLibrary): Promise<
     if (size > LIMITS.picture) fail('too-big')
     const data = await b.slice(pos, pos + size).arrayBuffer(), is = sniff(new Uint8Array(data)); pos += size
     if (!is || !goodSize(is)) return fail('picture')
+    if ((pixels += is.w * is.h) > LIMITS.pixels) fail('too-big')
     const id = await pictureId(data)
     if (typeof r.id === 'string') ids.set(r.id, id)
     if (!pictures.some(p => p.id === id)) pictures.push({ id, name: plain(r.name, 80) || 'Picture', type: is.type, blob: new Blob([data], { type: is.type }) })

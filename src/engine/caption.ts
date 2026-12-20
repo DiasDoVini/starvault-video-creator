@@ -10,7 +10,7 @@ export function drawSaid(ctx: Ctx, c: Clip, lt: number, rows: Row[], cap: number
   const words = rows.flatMap(r => [...r.text.matchAll(/\S+/g)].map(m => ({ text: m[0], x: r.x + (m.index ? ctx.measureText(r.text.slice(0, m.index)).width : 0), w: 0, base: r.base, i: n++ })))
   for (const w of words) w.w = ctx.measureText(w.text).width - s.spacing
   const seen = look === 'show' ? words.filter(w => w.i < told) : words, cur = words[now]
-  const paint = (base: number) => { if (!s.color2) return s.color; const g = ctx.createLinearGradient(0, base - cap, 0, base); g.addColorStop(0, s.color); g.addColorStop(1, s.color2); return g }
+  const paint = (base: number) => { if (!s.color2) return s.color; const g = ctx.createLinearGradient(0, base - cap, 0, base); g.addColorStop(0, s.color || 'transparent'); g.addColorStop(1, s.color2); return g }
   const line = (w: typeof words[number]) => { if (s.stroke && s.strokeWidth) { ctx.strokeStyle = s.stroke; ctx.lineWidth = s.strokeWidth * 2; ctx.strokeText(w.text, w.x, w.base) } }
   const glow = (w: typeof words[number]) => { if (s.glow && s.glowSize) { ctx.save(); ctx.shadowColor = s.glow; ctx.shadowBlur = s.glowSize * scale; ctx.fillStyle = s.glow; ctx.fillText(w.text, w.x, w.base); ctx.restore() } }
   const apart = look === 'box' || look === 'pop' // the current word is drawn last, over its neighbours

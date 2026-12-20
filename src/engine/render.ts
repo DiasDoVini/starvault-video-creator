@@ -96,7 +96,7 @@ function drawText(ctx: Ctx, c: Clip, lt = NaN) {
   else L.lines.forEach((l, i) => {
     const x = xOf(l.w), mid = top + (i + 0.5) * L.lh, base = mid + cap / 2
     let fill: string | CanvasGradient = s.color
-    if (s.color2) { const g = ctx.createLinearGradient(0, base - cap, 0, base); g.addColorStop(0, s.color); g.addColorStop(1, s.color2); fill = g }
+    if (s.color2) { const g = ctx.createLinearGradient(0, base - cap, 0, base); g.addColorStop(0, s.color || 'transparent'); g.addColorStop(1, s.color2); fill = g }
     if (s.glow && s.glowSize) { ctx.save(); ctx.shadowColor = s.glow; ctx.shadowBlur = s.glowSize * scaleOf(ctx); ctx.fillStyle = s.glow; ctx.fillText(l.text, x, base); ctx.restore() }
     if (s.stroke && s.strokeWidth) { ctx.strokeStyle = s.stroke; ctx.lineWidth = s.strokeWidth * 2; ctx.strokeText(l.text, x, base) }
     ctx.fillStyle = fill; ctx.fillText(l.text, x, base)
@@ -187,7 +187,7 @@ function drawShape(ctx: Ctx, c: Clip) {
   if (c.glow && c.glowSize) { ctx.shadowColor = c.glow; ctx.shadowBlur = c.glowSize * scaleOf(ctx) }
   if (s.kind === 'rect' && c.radius) { ctx.beginPath(); ctx.roundRect(x, y, c.w, c.h, Math.min(c.radius, c.w / 2, c.h / 2)) } else shapePath(ctx, s.kind, x, y, c.w, c.h)
   if (s.kind !== 'line' && s.fill) {
-    if (s.fill2) { const g = ctx.createLinearGradient(0, y, 0, y + c.h); g.addColorStop(0, s.fill); g.addColorStop(1, s.fill2); ctx.fillStyle = g } else ctx.fillStyle = s.fill
+    if (s.fill2) { const g = ctx.createLinearGradient(0, y, 0, y + c.h); g.addColorStop(0, s.fill || 'transparent'); g.addColorStop(1, s.fill2); ctx.fillStyle = g } else ctx.fillStyle = s.fill
     ctx.fill()
   }
   ctx.restore()
@@ -237,6 +237,7 @@ function drawMedia(ctx: Ctx, c: Clip, f: Frame) {
 
 function drawTransition(ctx: Ctx, it: Item, get: GetFrame, W: number, H: number) {
   const { clip: c, lt, prev, p } = it, e = EASES.inout(p)
+  const calm = (a: Anim): Anim => (c.transition.type === 'glitch' && a.type === 'glitch' ? { type: 'none', dur: 0 } : a) // slices of slices cost a hundred drawings and look the same
   const layer = (which: 'prev' | 'cur', o: { dx?: number; s?: number; a?: number; clip?: () => void } = {}) => {
     const src = which === 'prev' ? prev : { clip: c, lt }
     if (!src || o.a === 0) return
@@ -246,7 +247,7 @@ function drawTransition(ctx: Ctx, it: Item, get: GetFrame, W: number, H: number)
     if (o.dx) ctx.translate(o.dx, 0)
     if (o.s) { ctx.translate(W / 2, H / 2); ctx.scale(o.s, o.s); ctx.translate(-W / 2, -H / 2) }
     // the outgoing clip keeps playing past its cut, without its own exit animation
-    drawClip(ctx, which === 'prev' ? { ...src.clip, animOut: { type: 'none', dur: 0 } } : src.clip, src.lt, get, W, H)
+    drawClip(ctx, which === 'prev' ? { ...src.clip, animIn: calm(src.clip.animIn), animOut: { type: 'none', dur: 0 } } : { ...src.clip, animIn: calm(src.clip.animIn), animOut: calm(src.clip.animOut) }, src.lt, get, W, H)
     ctx.restore()
   }
   switch (c.transition.type) {

@@ -3,7 +3,7 @@ import { buildClip } from '../commands'
 import { renderStill } from '../engine/export'
 import { player } from '../engine/player'
 import { itemFacts, nameOf, tr, useLang } from '../i18n'
-import { clipEnd, defaultText, fmtTime, insertClip, newProject, parseSrt, patchClip, projectDuration, newClip, addTrack } from '../model/ops'
+import { clipEnd, defaultText, fmtTime, insertClip, newProject, inLine, parseSrt, patchClip, projectDuration, newClip, addTrack } from '../model/ops'
 import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
 import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
 import { samples as sampleWords } from '../model/variants'
@@ -57,13 +57,14 @@ export function addTemplate(id: string, at?: number, params: Record<string, stri
 export async function importFiles(files: Iterable<File>, at?: Where) {
   for (const f of files) {
     if (isSceneName(f.name)) { await openFile(f); continue }
-    if (/\.srt$/i.test(f.name)) { await importSrt(f); continue }
+    if (/\.srt$/i.test(f.name)) { try { await importSrt(f) } catch (e) { oops(new Error(`${f.name}: ${(e as Error).message}`)) } continue }
     if (!mediaType(f)) { toast(tr(`${f.name}: use a video, image, sound or .srt file`, `${f.name}: use um vídeo, imagem, som ou arquivo .srt`), { bad: true }); continue }
     try { toast(tr(`Importing ${f.name}`, `Importando ${f.name}`)); const a = await importMedia(f, f.name); if (at) addAsset(a, at) } catch (e) { oops(new Error(`${f.name}: ${(e as Error).message}`)) }
   }
 }
 async function importSrt(f: File) {
-  const list = parseSrt(await f.text())
+  if (f.size > 2e6) throw new Error(tr('This caption file is too large', 'Este arquivo de legendas é grande demais'))
+  const list = inLine(parseSrt(await f.text()))
   if (!list.length) { toast(tr('No captions found in that file', 'Nenhuma legenda encontrada no arquivo'), { bad: true }); return }
   edit(p => { const u = Math.min(p.width, p.height) / 1080, t = addTrack(p, 'visual', 'CC'); for (const l of list) insertClip(p, patchClip(newClip('text', p, { name: l.text.slice(0, 40) }), { start: l.start, duration: l.end - l.start, w: p.width * 0.86, y: p.height * (p.height > p.width ? 0.68 : 0.86), text: { text: l.text, font: 'Saira', size: 58 * u, weight: 800, upper: false, strokeWidth: 8 * u, lineHeight: 1.1 } }), t.id) })
   toast(tr(`${list.length} captions added`, `${list.length} legendas adicionadas`), useEditor.getState().project?.kind === 'video' ? { action: { label: tr('Edit', 'Editar'), run: () => openCaptions() } } : {})

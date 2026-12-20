@@ -137,7 +137,7 @@ export function UseScene({ o, from, mine, onDone }: { o: OpenedScene; from: From
   const s = o.scene, open = useEditor(x => x.project), ready = useLibrary(x => x.ready), brand = useBrand(), pt = useLang(x => x.lang === 'pt'), [values, setValues] = useState<Values>({}), [busy, setBusy] = useState(false), [kept, setKept] = useState(false), tried = useRef<string[]>([])
   const sizes = sizesFor(s), own = FORMATS.find(f => f.w === s.project.width && f.h === s.project.height && f.kind === s.project.kind), [size, setSize] = useState<string>(own?.id ?? 'own'), f = FORMATS.find(x => x.id === size)
   const to = open ? { kind: open.kind, width: open.width, height: open.height } : f ? { kind: f.kind, width: f.w, height: f.h } : { kind: s.project.kind, width: s.project.width, height: s.project.height }
-  const inside = useMemo(() => contents(s), [s]), now = (q: SceneField) => values[q.key] ?? ((pt && q.defPt) || q.def), places = s.fields.filter(q => q.kind === 'place')
+  const inside = useMemo(() => contents(s), [s]), now = (q: SceneField) => (Object.hasOwn(values, q.key) ? values[q.key] : (pt && q.defPt) || q.def), places = s.fields.filter(q => q.kind === 'place')
   useEffect(() => { void loadLibrary(); return () => { for (const id of tried.current) void deleteMedia(id).catch(() => {}) } }, []) // pictures tried here and not used do not stay in the browser
   const put = (q: SceneField, v: string) => setValues(x => ({ ...x, [q.key]: v, ...(q.kind === 'hero' ? Object.fromEntries(s.fields.filter(k => k.hero === q.key).map(k => [k.key, '1'])) : {}) }))
   const used = () => { tried.current = tried.current.filter(id => !Object.values(values).includes(`user:${id}`)) }

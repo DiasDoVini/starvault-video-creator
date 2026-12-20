@@ -311,7 +311,7 @@ export function updateScene(p: Project, lib: TemplateLibrary, group: string, cha
   const clips = p.tracks.flatMap(t => t.clips).filter(c => c.group === group && c.tpl), was = clips[0]?.tpl
   if (!was) return []
   const from = Math.min(...clips.map(c => c.start)), now = Math.max(...clips.filter(c => c.type !== 'audio').map(c => c.start + c.duration)) - from, v = Object.fromEntries(Object.entries({ ...was.v, ...change }).filter(([k, x]) => x || !isBrandKey(k)))
-  const tpl = TEMPLATES.find(t => t.id === was.id), long = tpl?.length && tpl.length(v) !== tpl.length(was.v) ? tpl.length(v) : now
+  const tpl = TEMPLATES.find(t => t.id === was.id), [then, want] = [tpl?.length?.(was.v) ?? NaN, tpl?.length?.(v) ?? NaN], long = Number.isFinite(then) && Number.isFinite(want) && then !== want ? want : now
   const parts = (choices: Record<string, string>) => { const all = make(p, lib, was.id, from, choices, long, group); return [all.filter(c => c.tpl!.i !== LOGO_SLOT), all.find(c => c.tpl!.i === LOGO_SLOT)] as const }
   const [old, oldLogo] = parts(was.v), [next, logo] = parts(v), shown = clips.find(c => c.tpl!.i === LOGO_SLOT)
   if (old.length !== next.length || old.some((o, i) => o.type !== next[i].type)) { // another number of pieces: build it again

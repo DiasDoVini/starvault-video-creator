@@ -24,7 +24,7 @@ export async function launch(out, wanted = 9377, extra = []) {
   })
   const cdp = (method, params = {}) => new Promise((ok, fail) => { const id = ++n; waits.set(id, { ok, fail }); sock.send(JSON.stringify({ id, method, params })) })
   const js = async expression => { const r = await cdp('Runtime.evaluate', { expression: `(async()=>{${expression}})()`, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value }
-  const until = async (expression, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(`return !!(${expression})`)) return; await sleep(150) } throw new Error(`Timed out: ${expression}`) }
+  const until = async (expression, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(`return !!(${expression})`).catch(e => { if (!/navigated|context was destroyed|Cannot find context/i.test(e.message)) throw e })) return; await sleep(150) } throw new Error(`Timed out: ${expression}`) }
   const shot = async name => writeFileSync(join(out, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64'))
   await cdp('Runtime.enable'); await cdp('Page.enable')
   const close = async () => { await cdp('Browser.close').catch(() => {}); browser.kill(); await sleep(800); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) }

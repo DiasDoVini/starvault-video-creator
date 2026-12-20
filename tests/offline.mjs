@@ -55,7 +55,7 @@ try {
   await cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await start(); await reload()
 
   // keeping a project
-  await js(`location.hash='#/'`); await ready(); await js(`document.querySelector('.project .menu button, .project button[aria-haspopup]').click()`); await click('Keep for offline use'); const go = `(${button('Download ')}||${button('Keep it')})`; await until(go); await shot('4-keep'); await js(`${go}.click()`); await until(`document.querySelector('.dialog')?.textContent.includes('Ready.')`, 30000); await shot('5-kept')
+  await js(`location.hash='#/'`); await ready(); await until(`document.querySelector('.project .menu button, .project button[aria-haspopup]')`); await js(`document.querySelector('.project .menu button, .project button[aria-haspopup]').click()`); await click('Keep for offline use'); const go = `(${button('Download ')}||${button('Keep it')})`; await until(go); await shot('4-keep'); await js(`${go}.click()`); await until(`document.querySelector('.dialog')?.textContent.includes('Ready.')`, 30000); await shot('5-kept')
   const pins = await js(`return ${held}`); want(['victory-bg.mp4', 'transition-bg.mp4'].every(n => pins.some(u => u.includes(n))), `kept: ${pins}`); want(!(await js(`return ${saved}`)).some(u => u.includes('victory-bg.mp4')), 'the clip is saved twice'); await click('Done')
   await js(`[...document.querySelectorAll('#safety button')].find(b=>b.textContent==='Clear')?.click()`); await sleep(300); await stop(); await js(`location.hash='#/edit/${id}'`); await reload(); want((await colors(6)) > 25, 'a kept clip does not show without internet'); await start(); step('a kept project is complete without internet')
 

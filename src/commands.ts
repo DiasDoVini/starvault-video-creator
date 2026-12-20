@@ -4,7 +4,7 @@ import { CAPTION_COMMANDS, CAPTION_OPS } from './caption-commands'
 import { exportAnimation } from './engine/animation'
 import { exportVideo, fileName, renderStill, type ExportOptions } from './engine/export'
 import {
-  addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
+  addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, inLine, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
 } from './model/ops'
 import { readBrand } from './model/brand'
 import { beatRanges, clipBeats, cutOnBeat, cutTarget, gridOf, setTempo, MAX_BPM, MIN_BPM } from './model/beats'
@@ -193,7 +193,7 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
     const list = q.srt ? parseSrt(String(q.srt)) : (q.captions ?? []).map((c: P) => ({ start: num(c.start, 'start'), end: num(c.end, 'end'), text: String(c.text) }))
     if (!list.length) throw new Error('No captions found')
     const u = Math.min(p.width, p.height) / 1080, track = addTrack(p, 'visual', 'CC')
-    return list.map((l: { start: number; end: number; text: string }) => insertClip(p, patchClip(newClip('text', p, { name: l.text.slice(0, 40) }), {
+    return inLine(list as { start: number; end: number; text: string }[]).map(l => insertClip(p, patchClip(newClip('text', p, { name: l.text.slice(0, 40) }), {
       start: l.start, duration: l.end - l.start, w: p.width * 0.86, y: p.height * (p.height > p.width ? 0.68 : 0.86),
       ...q.style, text: { text: l.text, font: 'Saira', size: 58 * u, weight: 800, upper: false, strokeWidth: 8 * u, lineHeight: 1.1, ...q.style?.text },
     }), track.id).id)

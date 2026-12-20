@@ -23,7 +23,9 @@ if (old && !flag('replace') && !flag('check')) stop(`There is already a scene at
 const entry = M.galleryEntry(id, scene, file.size, old?.added || new Date().toISOString().slice(0, 10)), quote = s => JSON.stringify(s)
 console.log(`${quote(scene.name)} by ${quote(scene.author)}: ${entry.kind}, ${entry.width} x ${entry.height}${entry.seconds ? `, ${entry.seconds} s` : ''}, ${clips.length} layers, ${Math.round(file.size / 1000)} KB, kind "${scene.tag}"`)
 if (scene.about) console.log(`About: ${quote(scene.about)}`)
-console.log('Read every text before you accept it:'); for (const t of new Set([...clips.flatMap(c => [c.text?.text, c.slot]), ...scene.fields.flatMap(f => [f.name, f.namePt, f.defPt])].filter(Boolean))) console.log(`  ${quote(t)}`)
+console.log('Read every text before you accept it:'); // every word in the file, wherever it is, except the ones that are only settings
+const SETTING = /^(id|key|type|kind|tag|hero|skill|font|align|bgShape|fit|blend|ease|arrow|side|look|group|clips|params|format|color2?|fill2?|stroke|glow|bg|border|background)$/, found = new Set(), walk = (v, k = '') => { if (typeof v === 'string') { if (v.trim() && !SETTING.test(k) && !/^(kit|user):[\w-]+$/.test(v)) found.add(v) } else if (Array.isArray(v)) v.forEach(x => walk(x, k)); else if (v && typeof v === 'object') for (const [q, x] of Object.entries(v)) walk(x, k === 'v' ? 'choice' : q) }
+walk(scene); for (const t of found) console.log(`  ${quote(t)}`)
 if (pictures.length) console.log(`It brings ${pictures.length} picture(s) of its own. Look at them and at who owns them: ${pictures.map(p => quote(p.name)).join(', ')}`)
 if (flag('check')) process.exit()
 

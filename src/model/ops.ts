@@ -263,7 +263,9 @@ const num = (v: unknown, d: number, a = -1e6, b = 1e6) => (typeof v === 'number'
 const str = (v: unknown, d: string, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : d)
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d)
 const one = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d)
-export const isColor = (v: unknown): v is string => typeof v === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]+\)|)$/i.test(v)
+const N = '\\d*\\.?\\d+', COLOR = new RegExp(`^(|#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\\(\\s*(${N}\\s*,\\s*${N}\\s*,\\s*${N}\\s*(,\\s*${N}%?\\s*)?|${N}\\s+${N}\\s+${N}\\s*(/\\s*${N}%?\\s*)?)\\))$`, 'i')
+/** Only colours that a canvas takes: a wrong one in a gradient would stop the whole drawing. Empty means none. */
+export const isColor = (v: unknown): v is string => typeof v === 'string' && v.length < 80 && COLOR.test(v)
 const color = (v: unknown, d: string) => (isColor(v) ? v : d)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const EASE_NAMES = Object.keys(EASES) as Ease[]
@@ -371,9 +373,17 @@ export function parseSrt(src: string): { start: number; end: number; text: strin
   return src.replace(/\r/g, '').split(/\n{2,}/).flatMap(block => {
     const lines = block.split('\n').filter(Boolean), i = lines.findIndex(l => l.includes('-->'))
     if (i < 0) return []
-    const [a, b] = lines[i].split('-->').map(time), text = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim()
+    const [a, b] = lines[i].split('-->').map(time), text = lines.slice(i + 1).join('\n').replace(/<[^<>]+>/g, '').trim()
     return text && b > a ? [{ start: a, end: b, text }] : []
   })
+}
+/** The most captions a file can bring. */
+export const MAX_CAPTIONS = 5000
+/** In order, each one after the one before, so they can share a layer. */
+export function inLine<T extends { start: number; end: number }>(list: T[]): T[] {
+  if (list.length > MAX_CAPTIONS) throw new Error(tr(`There are too many captions here. The limit is ${MAX_CAPTIONS}.`, `Há legendas demais aqui. O limite é ${MAX_CAPTIONS}.`))
+  let end = 0
+  return [...list].sort((a, b) => a.start - b.start).map(l => { const start = Math.max(l.start, end); end = Math.max(l.end, start + MIN_DUR); return { ...l, start, end } })
 }
 export const fmtTime = (s: number, fps = 30) => {
   const f = Math.round(Math.max(0, s) * fps), n = Math.floor(f / fps), p = (v: number) => String(v).padStart(2, '0')

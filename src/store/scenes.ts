@@ -59,11 +59,11 @@ export async function withPictures<T>(pictures: ScenePicture[], fn: () => Promis
 const keepPictures = async (pictures: ScenePicture[]) => { for (const p of pictures) if (!isHere(p.id)) await importMedia(p.blob, p.name, p.id) }
 /** Pictures go along in a size that is enough for a video, so a scene stays small. */
 async function lighter(b: Blob): Promise<Blob> {
-  const is = sniff(new Uint8Array(await b.arrayBuffer()))
-  if (is && goodSize(is) && b.size <= 1.5e6) return b.type === is.type ? b : new Blob([b], { type: is.type })
+  const is = sniff(new Uint8Array(await b.arrayBuffer())), most = LIMITS.pixels / LIMITS.pictures
+  if (is && goodSize(is) && is.w * is.h <= most && b.size <= 1.5e6) return b.type === is.type ? b : new Blob([b], { type: is.type })
   const bmp = await createImageBitmap(b)
   for (const [side, quality] of [[2560, 0.88], [1920, 0.8], [1280, 0.75]]) {
-    const k = Math.min(1, side / Math.max(bmp.width, bmp.height)), c = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)))
+    const k = Math.min(1, side / Math.max(bmp.width, bmp.height), Math.sqrt(most / (bmp.width * bmp.height))), c = new OffscreenCanvas(Math.max(1, Math.floor(bmp.width * k)), Math.max(1, Math.floor(bmp.height * k)))
     c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
     let out = await c.convertToBlob({ type: 'image/webp', quality })
     if (!out.type.includes('webp')) out = await c.convertToBlob({ type: 'image/png' }) // Safari does not write WebP

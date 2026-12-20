@@ -76,10 +76,13 @@ export async function readBackup(file: Blob): Promise<Backup> {
   const take = (p: unknown): Blob | undefined => { if (!p) return; const { size, type } = p as Part; if (!Number.isInteger(size) || size < 0 || pos + size > file.size) throw bad(); const b = file.slice(pos, pos + size, String(type ?? '')); pos += size; return b }
   const rows = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]).filter(x => x && typeof x === 'object') : [])
   const projects = rows(index.projects).map(p => ({ project: p.project, cover: take(p.cover) }))
+  // a playlist would make the browser fetch what it points to, and nothing in a backup may reach for the internet
+  const safe = async (b: Blob) => /^(image|video|audio)\/(?!.*(mpegurl|dash|scpls|xspf))[\w.+-]+$/i.test(b.type) && !/^\ufeff?\s*(#EXTM3U|<\?xml|<MPD|\[playlist)/i.test(await b.slice(0, 256).text()) // an SVG picture stays: inside <img> it loads nothing
   const media = rows(index.media).flatMap((m): BackupMedia[] => {
     const blob = take(m.blob), thumb = take(m.thumb), strip = take(m.strip), id = String(m.id), asset = /^[\w-]{1,64}$/.test(id) ? readAsset(id, m.asset) : null
     return blob && asset ? [{ id, asset, added: num(m.added, 1e14) ?? 0, blob, thumb, strip }] : []
   })
   const scenes = rows(index.scenes).slice(0, 2000).flatMap(s => { const file = take(s.file), cover = take(s.cover); return file ? [{ file, cover }] : [] })
-  return { made: num(index.made, 1e14) ?? 0, brand: index.brand, projects, media, scenes }
+  const good = await Promise.all(media.map(async m => ((await safe(m.blob)) || (m.blob.type === 'image/svg+xml' && m.asset.type === 'image')) && [m.thumb, m.strip].every(t => !t || /^image\/(webp|png|jpeg)$/.test(t.type))))
+  return { made: num(index.made, 1e14) ?? 0, brand: index.brand, projects, media: media.filter((_, i) => good[i]), scenes }
 }
