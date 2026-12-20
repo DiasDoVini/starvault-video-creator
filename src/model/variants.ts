@@ -1,5 +1,7 @@
 // Copies of a project: the same thing in another size, or with its words in the other language. The original never changes.
+import { LOGO_SLOT } from './brand'
 import { insertClip, newProject, projectDuration, resizeProject, structuredCloneSafe, uid } from './ops'
+import { readLine } from './scene-patch'
 import { EM, TEMPLATES, applyTemplate, updateScene, type TemplateLibrary } from './templates'
 import { FORMATS, ITEM_KINDS, type Asset, type Clip, type Project, type TextStyle, type Track } from './types'
 
@@ -56,7 +58,7 @@ function relayout(p: Project, was: Project, lib: TemplateLibrary): Set<string> {
     try { a = pieces(p, lib, tpl, from, long, was.width, was.height); b = pieces(p, lib, tpl, from, long, p.width, p.height) } catch { continue } // a hero or item that no longer exists
     const nth = (list: Clip[], c: Clip) => list.filter(x => x.type === c.type).indexOf(c), twin = (list: Clip[], from: Clip[], c: Clip): Clip | undefined => list.filter(x => x.type === c.type)[nth(from, c)]
     const pairs = clips.filter(c => c.type !== 'audio').map(c => { const o = a.find(x => x.tpl!.i === c.tpl!.i); return { c, o, n: o && twin(b, a, o) } })
-    if (pairs.some(q => !q.o || q.o.type !== q.c.type || (!q.n && q.c.type === 'image'))) continue // never drop a picture, such as a hero of a tier list
+    if (pairs.some(q => !q.o || q.o.type !== q.c.type || (!q.n && q.c.type === 'image' && q.o.tpl!.i !== LOGO_SLOT))) continue // never drop a picture, such as a hero of a tier list. The channel logo may have no room in the new shape
     const moved = pairs.filter(q => !near(q.c.x, q.o!.x) || !near(q.c.y, q.o!.y)), one = moved[0]
     const together = moved.length === pairs.length && moved.every(q => near(q.c.x - q.o!.x, one.c.x - one.o!.x) && near(q.c.y - q.o!.y, one.c.y - one.o!.y))
     if (moved.length > 2 && !together) continue
@@ -136,7 +138,7 @@ const price = (n: number, pt: boolean) => n.toLocaleString(pt ? 'pt-BR' : 'en-US
 /** Every official text and sample word, from either language to the one asked for. */
 export function phrases(lib: TemplateLibrary, to: VideoLang): Map<string, string> {
   const out = new Map<string, string>(), pair = (en: string, pt?: string) => { if (en && pt) for (const x of [en, pt]) if (!out.has(x)) out.set(x, to === 'pt' ? pt : en) }
-  for (const t of TEMPLATES) for (const q of t.params) pair(q.def, q.defPt)
+  for (const t of TEMPLATES) for (const q of t.params) { pair(q.def, q.defPt); if (q.defPt?.includes(':')) pair(readLine(q.def)[0], readLine(q.defPt)[0]); if (q.key.startsWith('kind')) for (const [, en, pt] of q.options ?? []) pair(en, pt) }
   for (const [en, pt] of samples) pair(en, pt)
   for (const { item: i } of lib.assets) if (i) {
     const kind = ITEM_KINDS.find(k => k[0] === i.kind)?.[1] ?? i.kind, line = (pt: boolean) => [pt ? kind : i.kind, i.price && `${pt ? 'Preço' : 'Price'} ${price(i.price, pt)}`, i.stack > 1 && `${pt ? 'Até' : 'Up to'} ${i.stack}×`].filter(Boolean).join(' · ')
@@ -147,7 +149,7 @@ export function phrases(lib: TemplateLibrary, to: VideoLang): Map<string, string
   for (const a of lib.assets) if (a.namePt) pair(a.name, a.namePt)
   return out
 }
-const SAME = new Set(['vs', 'mvp', 'gg', 'ez', 'fpv', 'vr', 'pvp', 'ko', 'starvault', 'meta quest', 'youtube', 'tiktok', 'twitch', 'discord', 'teko', 'orbitron'])
+const SAME = new Set(['buff', 'nerf', 'vs', 'mvp', 'gg', 'ez', 'fpv', 'vr', 'pvp', 'ko', 'starvault', 'meta quest', 'youtube', 'tiktok', 'twitch', 'discord', 'teko', 'orbitron'])
 /** Words that read the same in both languages: names from the game, numbers, channel handles and links. */
 function neutral(lib: TemplateLibrary) {
   const names = new Set([...SAME, ...lib.heroes.flatMap(h => [h.id, h.name]), ...lib.assets.filter(a => !a.namePt || a.namePt === a.name).flatMap(a => [a.name, a.name.split(': ')[1] ?? ''])].map(x => x.toLowerCase()))
@@ -172,7 +174,8 @@ export function toLanguage(p: Project, lib: TemplateLibrary, to: VideoLang): Tra
   }
   const title = new Map([...FORMATS, ...TEMPLATES].map(f => [to === 'pt' ? f.name : f.namePt, to === 'pt' ? f.namePt : f.name]))
   out.name = title.get(out.name) ?? out.name
-  const texts = all(out).filter(c => c.text?.text.trim()), sceneWords = new Set(texts.filter(c => before.get(c.id) !== c.text!.text).map(c => c.id))
+  const branded = (c: Clip) => Object.entries(c.tpl?.v ?? {}).some(([k, v]) => k.startsWith('brand.') && v && c.text!.text.trim() === v) // a channel name is the same everywhere
+  const texts = all(out).filter(c => c.text?.text.trim() && !branded(c)), sceneWords = new Set(texts.filter(c => before.get(c.id) !== c.text!.text).map(c => c.id))
   return { project: out, changed: sceneWords.size, left: texts.filter(c => !sceneWords.has(c.id) && !official.has(c.text!.text.trim().replace(/!$/, '')) && !official.has(c.text!.text.trim()) && !same(c.text!.text)).sort((a, b) => a.start - b.start).map(c => ({ id: c.id, text: c.text!.text })) }
 }
 /** The language to offer first: the one that changes more of this project. */

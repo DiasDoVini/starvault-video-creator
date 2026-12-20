@@ -7,6 +7,7 @@ import { clipEnd, defaultText, fmtTime, insertClip, newProject, parseSrt, patchC
 import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
 import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
 import { samples as sampleWords } from '../model/variants'
+import { isLogo, sceneBrand, useBrand } from '../store/brand'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { Icon, IconButton, oops, toast } from './bits'
@@ -29,7 +30,7 @@ function place(input: Record<string, unknown>, at: Where = {}) {
 }
 export const addAsset = (a: Asset, at?: Where) => { try { place({ asset: refOf(a), type: a.type, name: nameOf(a) }, at); if (a.type === 'audio' && isPhone()) toast(tr(`${nameOf(a)} added to the timeline`, `${nameOf(a)} entrou na linha do tempo`)) } catch (e) { oops(e) } }
 export const addText = (style: Partial<NonNullable<Clip['text']>> & { text: string }, extra: Record<string, unknown> = {}) => { const p = useEditor.getState().project; if (p) { const u = Math.min(p.width, p.height) / 1080; place({ type: 'text', name: style.text, ...extra, text: { ...style, size: (style.size ?? 120) * u, strokeWidth: (style.strokeWidth ?? 0) * u, bgPad: (style.bgPad ?? 24) * u, glowSize: (style.glowSize ?? 0) * u } }) } }
-const samples = (id: string) => (useLang.getState().lang === 'pt' ? samplesPt(id) : {})
+const samples = (id: string, brand = useBrand.getState()) => ({ ...(useLang.getState().lang === 'pt' && samplesPt(id)), ...sceneBrand(id, brand) })
 /** Where the last scene ended, and where the playhead was left to show it. */
 let after: { project: string; shown: number; end: number } | null = null
 export function addTemplate(id: string, at?: number) {
@@ -63,27 +64,31 @@ async function importSrt(f: File) {
 /* ---------- template pictures, drawn by the real compositor ---------- */
 const thumbs = new Map<string, Promise<string>>()
 let chain: Promise<unknown> = Promise.resolve()
+/** Draws a scene with its sample words, one at a time. Returns the address of the picture. */
+export function drawScene(id: string, tall: boolean, brand?: Parameters<typeof samples>[1]): Promise<string> {
+  return loadLibrary().then(() => (chain = chain.catch(() => {}).then(async () => {
+    const tpl = TEMPLATES.find(x => x.id === id)!, { kit, heroes } = useLibrary.getState(), p = newProject({ width: tall ? 1080 : 1920, height: tall ? 1920 : 1080, background: '#1b1038', kind: tpl.for === 'image' ? 'image' : 'video' })
+    applyTemplate(p, { assets: kit, heroes }, id, 0, samples(id, brand))
+    return URL.createObjectURL(await renderStill(p, projectDuration(p) * 0.6, { width: tall ? 216 : 384, type: 'image/webp', quality: 0.85 }))
+  })) as Promise<string>)
+}
 function templateThumb(id: string, tall: boolean) {
-  const key = `${id}${tall}${useLang.getState().lang}`
+  const key = `${id}${tall}${useLang.getState().lang}${JSON.stringify(useBrand.getState())}`
   let t = thumbs.get(key)
   if (!t) {
-    t = loadLibrary().then(() => (chain = chain.catch(() => {}).then(async () => {
-      const tpl = TEMPLATES.find(x => x.id === id)!, { kit, heroes } = useLibrary.getState(), p = newProject({ width: tall ? 1080 : 1920, height: tall ? 1920 : 1080, background: '#1b1038', kind: tpl.for === 'image' ? 'image' : 'video' })
-      applyTemplate(p, { assets: kit, heroes }, id, 0, samples(id))
-      return URL.createObjectURL(await renderStill(p, projectDuration(p) * 0.6, { width: tall ? 216 : 384, type: 'image/webp', quality: 0.85 }))
-    })) as Promise<string>)
+    t = drawScene(id, tall)
     thumbs.set(key, t); t.catch(() => thumbs.delete(key))
   }
   return t
 }
 export function TemplateThumb({ id, tall = false }: { id: string; tall?: boolean }) {
-  const [src, setSrc] = useState(''), ref = useRef<HTMLSpanElement>(null)
+  const [src, setSrc] = useState(''), ref = useRef<HTMLSpanElement>(null), brand = useBrand()
   useEffect(() => {
     let live = true
     const io = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) { io.disconnect(); templateThumb(id, tall).then(u => live && setSrc(u)).catch(() => {}) } }, { rootMargin: '200px' })
     io.observe(ref.current!)
     return () => { live = false; io.disconnect() }
-  }, [id, tall])
+  }, [id, tall, brand])
   return <span ref={ref} className={`tpl-thumb ${tall ? 'tall' : ''}`}>{src && <img src={src} alt="" />}</span>
 }
 
@@ -150,6 +155,7 @@ function AssetCard({ a }: { a: Asset }) {
   const remove = async () => {
     const p = useEditor.getState().project
     if (p && usedMedia(p).includes(a.id)) { toast(tr('This file is used in the project. Remove its clips first.', 'Este arquivo está em uso no projeto. Remova os clipes primeiro.'), { bad: true }); return }
+    if (isLogo(a.id)) { toast(tr('This is the logo of your channel brand. Change the brand first.', 'Este é o logo da marca do canal. Mude a marca primeiro.'), { bad: true }); return }
     await deleteMedia(a.id).catch(oops)
   }
   return <li className={`asset ${a.type}`}>
