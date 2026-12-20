@@ -125,7 +125,8 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   const alpha = valueAt(c, 'opacity', lt) * Math.max(0, Math.min(1, m.a))
   if (alpha <= 0.001 || m.wipe <= 0) return
   let frame = c.type === 'video' || c.type === 'image' ? getFrame(c, lt) : null
-  if ((c.type === 'video' || c.type === 'image') && !frame) return
+  const empty = !!c.slot && !c.asset
+  if ((c.type === 'video' || c.type === 'image') && !frame && !empty) return
   ctx.save()
   ctx.globalAlpha *= alpha
   ctx.globalCompositeOperation = c.blend
@@ -149,6 +150,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
     if (c.type === 'text') drawText(ctx, c)
     else if (c.type === 'shape') drawShape(ctx, c)
     else if (frame) drawMedia(ctx, c, frame)
+    else if (empty) drawEmpty(ctx, c)
   }
   if (m.glitch > 0.02) {
     const n = 9, step = Math.floor(lt * 24)
@@ -173,6 +175,15 @@ function drawShape(ctx: Ctx, c: Clip) {
   ctx.restore()
   const line = s.kind === 'line'
   if ((s.stroke && s.strokeWidth) || line) { ctx.strokeStyle = s.stroke || s.fill; ctx.lineWidth = line ? s.strokeWidth || c.h : s.strokeWidth; ctx.lineJoin = 'miter'; ctx.stroke() }
+}
+
+/** A place waiting for footage. It is drawn in the video too, so nobody publishes it without noticing. */
+function drawEmpty(ctx: Ctx, c: Clip) {
+  const { w, h } = c, u = Math.min(w, h) / 1080, g = ctx.createLinearGradient(0, -h / 2, 0, h / 2), r = 64 * u, y = -70 * u
+  g.addColorStop(0, '#1b1038'); g.addColorStop(1, '#2c1760'); ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h)
+  ctx.strokeStyle = '#8f5cff'; ctx.lineWidth = 6 * u; ctx.setLineDash([34 * u, 22 * u]); ctx.strokeRect(-w / 2 + 40 * u, -h / 2 + 40 * u, w - 80 * u, h - 80 * u); ctx.setLineDash([])
+  ctx.strokeStyle = '#d9ccff'; ctx.lineWidth = 9 * u; ctx.beginPath(); ctx.moveTo(-r, y); ctx.lineTo(r, y); ctx.moveTo(0, y - r); ctx.lineTo(0, y + r); ctx.stroke()
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${92 * u}px "Teko Variable", Teko, sans-serif`; ctx.fillText(c.slot!.toUpperCase(), 0, 80 * u, w * 0.86)
 }
 
 function drawMedia(ctx: Ctx, c: Clip, f: Frame) {

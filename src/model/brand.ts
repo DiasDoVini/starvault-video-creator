@@ -49,7 +49,7 @@ type Spot = (w: number, h: number, u: number, tall: boolean) => readonly [x: num
 const LOGO: Record<string, Spot> = {
   'lower-third': (w, h, u, tall) => { const bar = Math.min(680 * u, w * 0.8); return [(tall ? w / 2 + bar / 2 : bar + 90 * u) + 90 * u, tall ? h * 0.72 : h - 170 * u, 135 * u] },
   'hero-intro': (w, h, u, tall) => (tall ? [w / 2, h * 0.06, 130 * u] : [w * 0.07 + 65 * u, h * 0.14, 130 * u]),
-  end: (w, h, u, tall) => (tall ? [w / 2, h * 0.42, 250 * u] : [w / 2, h * 0.625, Math.min(w * 0.105, 200 * u)]),
+  end: (w, h, u, tall) => (tall && h < w * 1.5 ? [w / 2, h * 0.45, 190 * u] : tall ? [w / 2, h * 0.42, 250 * u] : [w / 2, h * 0.625, Math.min(w * 0.105, 200 * u)]),
   'thumb-hero': (w, h, u, tall) => (tall ? [w * 0.88, h * 0.05, 110 * u] : [w * 0.07, h * 0.9, 130 * u]),
   'tier-list': (_w, _h, u) => [90 * u, 84 * u, 110 * u],
   rank: corner, victory: corner, build: (_w, _h, u) => [84 * u, 84 * u, 110 * u],

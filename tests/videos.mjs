@@ -1,0 +1,77 @@
+// Ready-made videos, places for footage and builds from the calculator, in a real Chrome. Usage: node tests/videos.mjs <site url> <folder for the results>
+import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { launch, sleep, step } from './chrome.mjs'
+
+const site = process.argv[2] ?? 'http://localhost:5173/', out = resolve(process.argv[3] ?? join(tmpdir(), 'starvault-videos')); mkdirSync(out, { recursive: true })
+const { cdp, js, until, shot, problems, close } = await launch(out, 9386)
+const want = (ok, text) => { if (!ok) throw new Error(text) }
+const size = async (width, height, mobile = false) => { await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 }); await sleep(500) }
+const run = (name, args = {}) => js(`return window.starvault.run(${JSON.stringify(name)},${JSON.stringify(args)})`)
+const places = async () => (await run('get_project')).footagePlaces ?? []
+/** Presses a button the way a person does, at its middle, so something lying over it makes the test fail. */
+const press = async (scope, text = '') => {
+  const find = `[...document.querySelectorAll(${JSON.stringify(scope)})].find(b=>b.checkVisibility()&&!b.disabled&&b.textContent.includes(${JSON.stringify(text)}))`; await until(find); await js(`${find}.scrollIntoView({block:'center',inline:'center'})`); await sleep(250)
+  const [x, y, hit] = await js(`const b=${find}, r=b.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2, e=document.elementFromPoint(x,y); return [x,y,b.contains(e)]`); want(hit, `${scope} "${text}" is covered`)
+  await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await sleep(300)
+}
+const set = (label, value) => js(`const f=[...document.querySelectorAll('.dialog .field')].find(f=>f.textContent.startsWith(${JSON.stringify(label)})).querySelector('input,select'); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f),'value').set.call(f,${JSON.stringify(value)}); f.dispatchEvent(new Event(f.tagName==='SELECT'?'change':'input',{bubbles:true}))`)
+/** Drops files made from official clips, as if they came from the person's folder. */
+const drop = (on, ids) => js(`const m=await (await fetch('kit/manifest.json')).json(), d=new DataTransfer(); for(const id of ${JSON.stringify(ids)}){ const a=m.assets.find(a=>a.id===id), b=await (await fetch(a.src.startsWith('kit/')?a.src:'kit/'+a.src)).blob(); d.items.add(new File([b],'my '+id+'.mp4',{type:'video/mp4'})) }
+  const e=document.querySelector(${JSON.stringify(on)}); for(const t of ['dragenter','dragover','drop']) e.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:d}))`)
+const pictures = () => until(`document.querySelectorAll('.story li').length && document.querySelectorAll('.story img').length===document.querySelectorAll('.story li').length`, 60000)
+const fits = async where => {
+  const bad = await js(`const W=innerWidth,out=[]; if(document.documentElement.scrollWidth>W) out.push('page scrolls sideways'); const d=document.querySelector('.dialog'); if(d&&d.scrollWidth>d.clientWidth+1) out.push('dialog scrolls sideways');
+    for(const e of document.querySelectorAll('.dialog :is(button,a,input,select,textarea), .scene-tools button, .slots-bar button, .slot-spot')){if(!e.checkVisibility())continue;const r=e.getBoundingClientRect(),n=(e.getAttribute('aria-label')||e.textContent||e.className).trim().slice(0,30); if((r.right>W+1||r.left<-1)&&!e.closest('.story ol')) out.push(n+' is off screen'); if(W<768&&e.matches('button,select')&&!e.matches('.link')&&Math.min(r.width,r.height)<33) out.push(n+' is '+Math.round(r.width)+'x'+Math.round(r.height))}
+    return [...new Set(out)]`); want(!bad.length, `${where}: ${bad.join('; ')}`)
+}
+const side = (hero, cards) => ({ hero, level: 12, sl: 3, hp: 100, cards, mast: [null, null, null], plan: [] })
+const duel = { v: 2, sides: [side('marte', [['fury-glyph', 3], ['omni-ward', 1], ['purple', 2]]), side('nitro', [['berserk', 1]])], dist: 10, maxTime: 60, abil: {}, rules: {} }, both = { ...duel, sides: [duel.sides[0], side('kali', [['berserk', 1]])] }
+const saved = { v: 1, list: [{ id: 'a', kind: 'duel', name: 'Mars <b>first</b>', at: 1780000000000, data: both }, { id: 'b', kind: 'matrix', name: 'Table', at: 1770000000000, data: { ac: [['overcharge', 1]], tc: [], la: 10, lt: 10, hideRows: [], hideCols: [] } }] }
+try {
+  await size(1440, 900); await cdp('Page.navigate', { url: site }); await until(`document.querySelectorAll('.video-grid .scene').length===5`); await sleep(1500)
+  await js(`document.querySelector('#videos').scrollIntoView()`); await sleep(800); await shot('1-home')
+
+  await press('#videos .scene', 'Hero guide'); await until(`document.querySelector('.video-form')`); await set('Hero', 'zara'); await set('Your channel', '@nova'); await pictures(); await sleep(600); await shot('2-form'); await fits('form on desktop')
+  await press('.dialog .seg button', 'Vertical'); await press('.dialog .seg button', 'Portuguese'); await pictures(); await sleep(2500); await shot('3-form-vertical-pt')
+  await press('.dialog button[type=submit]'); await until(`document.querySelector('.slots-bar')`); let p = await run('get_project'), words = p.tracks.flatMap(t => t.clips).flatMap(c => (c.text ? [c.text.text ?? c.text] : []))
+  want(p.width === 1080 && p.height === 1920 && words.includes('Zara Lex') && words.includes('@nova') && words.some(w => /^Como jogar/.test(w)), `the project is not what was asked: ${JSON.stringify(words)}`); step('home: a guide in portrait and Portuguese', { places: p.footagePlaces.length, seconds: p.duration })
+
+  // five empty places, filled by tapping, by dropping on the canvas and on the timeline
+  await js(`location.hash='#/'`); await until(`document.querySelector('#videos .scene')`); await sleep(1200); await press('#videos .scene', 'Top 5'); await until(`document.querySelector('.video-form')`); await set('Play 5', 'Bridge ambush'); await pictures(); await shot('4-top5'); await press('.dialog button[type=submit]'); await until(`document.querySelectorAll('.slots-bar li').length===5`)
+  let list = await places(); want(list.length === 5 && list.every(x => x.now === 'empty'), JSON.stringify(list)); const first = list[0]
+  await run('seek', { time: first.start + 4 }); await sleep(500); await shot('5-empty'); await fits('editor'); want(await js(`return document.querySelector('.slot-spot')?.textContent`) === 'Put your footage here', 'no button on the canvas')
+  await press('.slot-spot'); await until(`document.querySelector('.slot-choose')`); await shot('6-choose'); await press('.dialog header button, .dialog [aria-label=Close]'); await until(`!document.querySelector('.slot-choose')`)
+  await drop('.slot-spot', ['purple-camp']); await until(`document.querySelector('.slot-video')`, 60000); await until(`document.querySelector('.slot-video').readyState>1`)
+  await js(`const r=document.querySelector('.dialog input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(r,'2'); r.dispatchEvent(new Event('input',{bubbles:true}))`); await sleep(500); await shot('7-start'); await press('.dialog .btn.primary', 'Use this part'); await until(`!document.querySelector('.dialog')`)
+  let c = await run('get_clip', { id: first.id }); want(c.in === 2 && Math.abs(c.duration - first.duration) < 0.01 && c.start === first.start && /^user:/.test(c.asset), `filled wrong: ${JSON.stringify([c.in, c.start, c.duration, c.asset])}`); want((await places()).length === 4, 'the place is still marked')
+  await run('undo'); want((await places()).length === 5, 'filling is not one undo step'); await run('redo'); step('a dropped video takes the time and size of the place, from the second that was picked')
+  list = await places(); await js(`document.querySelector('.tl-scroll').scrollLeft=0`); await drop(`.clip[data-slot="${list[0].id}"]`, ['green-camp-solo', 'jumppad']); for (let i = 0; i < 100 && (await places()).length > 2; i++) await sleep(300)
+  want((await places()).length === 2 && (await run('get_clip', { id: list[1].id })).asset.startsWith('user:'), 'two files must fill two places'); want(await js(`return !document.querySelector('.drop')`), 'the drop message stayed on the screen'); step('two files on the timeline fill that place and the next')
+  await sleep(600); await shot('8-filled'); await press('.topbar button', 'Export'); await until(`document.querySelector('.dialog .banner.bad')`); await shot('9-export'); want(/2 places/.test(await js(`return document.querySelector('.dialog .banner.bad').textContent`)), 'export does not warn'); await js(`document.querySelector('.dialog').closest('dialog, .dialog').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }); await until(`!document.querySelector('.dialog')`); step('export says how many places are empty')
+
+  // in the middle of an open project, as one undo step
+  const before = await run('get_project'); await run('seek', { time: 5 }); await js(`[...document.querySelectorAll('.rail button, .library .tabs button')].find(b=>/Scenes/.test(b.textContent+b.ariaLabel+b.title))?.click()`)
+  await press('.scene-tools button', 'Ready-made'); await press('.dialog .video-grid .scene', 'Patch notes'); await until(`document.querySelector('.video-form')`); await press('.dialog .seg button', 'At 00:05'); await set('Change 1', 'item:item-berserk'); await pictures(); await shot('10-insert'); await press('.dialog button[type=submit]'); await until(`!document.querySelector('.dialog')`)
+  const after = await run('get_project'); want(after.duration > before.duration + 15 && after.width === before.width && JSON.stringify(after).includes('Berserk'), `the project went from ${before.duration} to ${after.duration}`); await run('undo'); want((await run('get_project')).duration === before.duration, 'adding a video is not one undo step'); step('a video goes in the middle and comes out with one undo')
+
+  // the calculator
+  await press('.scene-tools button', 'calculator'); await until(`document.querySelector('.calc-empty')`); await shot('11-calc-empty'); await press('.calc-paste summary'); await js(`const t=document.querySelector('.calc-paste textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,${JSON.stringify(JSON.stringify(duel))}); t.dispatchEvent(new Event('input',{bubbles:true}))`)
+  await press('.calc-paste .btn'); await until(`document.querySelectorAll('.calc-build').length===2`); const text = await js(`return document.querySelector('.calc').textContent`); want(/left out: Purple/.test(text) && /left out: Nitro/.test(text), text); want(await js(`return [...document.querySelectorAll('.calc-head button')].every(b=>b.disabled)`), 'a duel with a hero we do not have cannot be a versus'); await shot('12-calc-pasted')
+  await js(`localStorage.setItem('sv_saved',${JSON.stringify(JSON.stringify(saved))})`); await press('.calc-paste .link'); await until(`document.querySelectorAll('.calc > li').length===2`); want(await js(`return !document.querySelector('.calc b:not(.calc-items b)') && document.querySelector('.calc-head strong').textContent==='Mars <b>first</b>'`), 'names must be shown as text'); await shot('13-calc'); await fits('calculator')
+  const n = (await run('get_project')).tracks.flatMap(t => t.clips).length; await press('.calc-build .btn.primary', 'Add as item build'); await until(`!document.querySelector('.dialog')`); p = await run('get_project'); words = p.tracks.flatMap(t => t.clips).flatMap(c => (c.text ? [c.text.text ?? c.text] : [])); want(p.tracks.flatMap(t => t.clips).length > n && words.includes('×3') && words.some(w => /^Total price /.test(w)), `no build: ${JSON.stringify(words)}`)
+  await press('.scene-tools button', 'calculator'); await press('.calc-head button', 'versus'); await until(`!document.querySelector('.dialog')`); want((await run('get_project')).tracks.flatMap(t => t.clips).some(c => /Kali/.test(JSON.stringify(c))), 'no versus'); await shot('14-scene'); step('saved builds become a build scene and a versus')
+
+  // agents
+  const tools = await run('list_videos'); want(tools.length === 5, 'list_videos'); const made = await run('make_video', { video: 'match-recap', format: 'square', values: { team1: 'Alpha', team2: 'Beta', winner: '2' } }); want(made.emptyPlaces === 3 && made.width === 1080, JSON.stringify(made))
+  await run('edit', { ops: [{ op: 'fill_slot', id: made.footagePlaces[0].id, asset: 'kit:jumppad', from: 1 }] }); want((await places()).length === 2, 'fill_slot'); const builds = await run('calculator_builds'); await run('add_calculator_build', { id: builds.builds[0].id, side: 1 }); await run('add_calculator_build', { id: builds.builds[0].id, as: 'versus' }); step('agents do the same')
+
+  // the phone
+  await size(390, 780, true); await js(`location.hash='#/'`); await until(`document.querySelector('#videos .scene')`); await sleep(1200); await js(`document.querySelector('#videos').scrollIntoView()`); await sleep(800); await shot('20-phone-home'); await press('#videos .scene', 'Build guide'); await until(`document.querySelector('.video-form')`)
+  await pictures(); await js(`document.querySelector('.dialog').scrollTop=0`); await sleep(300); await shot('21-phone-form'); for (const w of [320, 390]) { await size(w, 780, true); await fits(`form at ${w}`) } await press('.dialog .seg button', 'Vertical'); await press('.dialog .seg button', 'Empty'); await press('.dialog button[type=submit]'); await until(`document.querySelector('.panes')`); await sleep(800); await shot('22-phone-library')
+  await js(`document.querySelector('.panes button:nth-child(2)').click()`); list = await places(); await run('seek', { time: list[0].start + 1 }); await sleep(500); await shot('23-phone-stage'); await press('.slot-spot'); await until(`document.querySelector('.slot-choose')`); await fits('choosing footage'); await shot('24-phone-choose'); await press('.dialog .asset button'); await until(`!document.querySelector('.slot-choose')`); if (await js(`return !!document.querySelector('.slot-video')`)) { await fits('picking the start'); await shot('25-phone-start'); await press('.dialog .btn.primary') }
+  await until(`!document.querySelector('.dialog')`); want((await places()).length === list.length - 1, 'the place was not filled on the phone'); await js(`document.querySelector('.panes button:nth-child(1)').click()`); await sleep(400); await js(`[...document.querySelectorAll('.library button')].find(b=>/Scenes/.test(b.textContent+b.ariaLabel+b.title))?.click()`); await press('.scene-tools button', 'calculator'); await until(`document.querySelector('.calc')`); for (const w of [320, 390]) { await size(w, 780, true); await fits(`calculator at ${w}`) } await shot('26-phone-calc'); step('the same on a phone')
+  want(!problems.length, `errors on the page: ${problems.join('\n')}`); console.log('All good. Pictures in', out)
+} catch (e) { await shot('failed').catch(() => {}); console.error('FAIL', e.message, problems); process.exitCode = 1 } finally { await close() }
+process.exit()

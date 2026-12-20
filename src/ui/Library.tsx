@@ -10,6 +10,8 @@ import { samples as sampleWords } from '../model/variants'
 import { isLogo, sceneBrand, useBrand } from '../store/brand'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
+import { SlotsBar } from './Slots'
+import { SceneTools } from './Videos'
 import { Icon, IconButton, oops, toast } from './bits'
 import { isPhone, usePhone } from './screen'
 
@@ -33,13 +35,13 @@ export const addText = (style: Partial<NonNullable<Clip['text']>> & { text: stri
 const samples = (id: string, brand = useBrand.getState()) => ({ ...(useLang.getState().lang === 'pt' && samplesPt(id)), ...sceneBrand(id, brand) })
 /** Where the last scene ended, and where the playhead was left to show it. */
 let after: { project: string; shown: number; end: number } | null = null
-export function addTemplate(id: string, at?: number) {
+export function addTemplate(id: string, at?: number, params: Record<string, string> = {}) {
   const now = usePlayback.getState().t, open = useEditor.getState().project
   // scenes picked one after the other follow each other, unless the playhead was moved in between
   const start = at ?? (after && after.project === open?.id && after.shown === now ? after.end : now)
   const { kit, heroes } = useLibrary.getState(); let ids: string[] = []
   endMerge()
-  edit(p => { ids = applyTemplate(p, { assets: kit, heroes }, id, p.kind === 'image' ? 0 : start, samples(id)) })
+  edit(p => { ids = applyTemplate(p, { assets: kit, heroes }, id, p.kind === 'image' ? 0 : start, { ...samples(id), ...params }) })
   endMerge(); select(ids)
   const p = useEditor.getState().project
   if (!p || p.kind === 'image') return
@@ -134,6 +136,8 @@ export function Library() {
       {!query && CATS[tab] && <div className="chips">{CATS[tab]!.map(([id, en, pt], i) => <button type="button" key={id} aria-pressed={cat ? cat === id : tab !== 'clips' && !hero && i === 0} onClick={() => setCat(cat === id ? '' : id)}>{tr(en, pt)}</button>)}</div>}
       {!query && items && <div className="chips kinds" role="group" aria-label={tr('Item type', 'Tipo de item')}>{ITEM_KINDS.map(([id, pt]) => <button type="button" key={id} className={id} aria-pressed={kind === id} onClick={() => setKind(kind === id ? '' : id)}>{tr(id, pt)}</button>)}</div>}
       <div className="lib-scroll">
+        {!query && project && ['scenes', 'clips', 'mine'].includes(tab) && <SlotsBar p={project} />}
+        {!query && tab === 'scenes' && <SceneTools still={still} />}
         {!query && tab === 'scenes' && <ul className={`scene-list ${tall ? 'tall' : ''}`}>{scenes.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => addTemplate(t.id)}><TemplateThumb id={t.id} tall={tall} /><strong>{nameOf(t)}</strong></button></li>)}</ul>}
         {!query && tab === 'text' && <><div className="text-list">{TEXTS.map(t => <button type="button" key={t.en} onClick={() => addText({ ...t.style, text: tr(t.en, t.pt) })}><TextSample style={t.style} text={tr(t.en, t.pt)} /></button>)}</div>
           <h3>{tr('Shapes', 'Formas')}</h3><div className="shape-list">{SHAPES.map(k => <button type="button" key={k} aria-label={k} title={k} onClick={() => project && place({ type: 'shape', name: k, w: Math.min(project.width, project.height) * (k === 'slant' || k === 'line' ? 0.6 : 0.4), h: Math.min(project.width, project.height) * (k === 'line' ? 0.01 : k === 'slant' ? 0.14 : 0.4), shape: { kind: k, fill: '#7a2bff' } })}><i className={`shape-${k}`} /></button>)}</div></>}
