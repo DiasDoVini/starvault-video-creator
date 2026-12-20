@@ -25,6 +25,17 @@ export function Timeline() {
   const p = useEditor(s => s.project)!, { zoom, snap, selection } = useEditor(), box = useRef<HTMLDivElement>(null), [view, setView] = useState({ left: 0, width: 800 }), [mark, setMark] = useState<number | null>(null), [carry, setCarry] = useState(false), [layer, setLayer] = useState<string | null>(null), [rope, setRope] = useState<{ l: number; t: number; r: number; b: number } | null>(null), several = useView(s => s.multi), [extra, setExtra] = useState<'voice' | 'highlight' | null>(null), marked = !!p.marks?.length
   const phone = usePhone(), byFinger = useTouch(), slim = phone || byFinger, HEAD = slim ? 46 : 128, head = useRef(HEAD); head.current = HEAD
   const dur = projectDuration(p), width = Math.max(view.width - HEAD, (dur + 4) * zoom + 160)
+  // scenes pile up many layers: the timeline opens on one that has something at the playhead, not on empty rows
+  useEffect(() => {
+    const el = box.current!, ro = new ResizeObserver(() => {
+      if (!el.clientHeight) return
+      ro.disconnect()
+      const now = useEditor.getState().project, { t } = usePlayback.getState(), busy = (id?: string) => !!now?.tracks.find(k => k.id === id)?.clips.some(c => c.start <= t + 0.01 && clipEnd(c) > t)
+      const rows = [...el.querySelectorAll<HTMLElement>('[data-track]')], top = el.getBoundingClientRect().top, first = rows.find(r => busy(r.dataset.track)), ruler = rows[0] ? rows[0].getBoundingClientRect().top - top : 0
+      if (first && first.getBoundingClientRect().bottom - top > el.clientHeight) el.scrollTop += first.getBoundingClientRect().top - top - ruler
+    })
+    ro.observe(el); return () => ro.disconnect()
+  }, [])
   useEffect(() => { const el = box.current!, ro = new ResizeObserver(() => setView({ left: el.scrollLeft, width: el.clientWidth })); ro.observe(el); return () => ro.disconnect() }, [])
   const last = useRef(zoom)
   const fit = () => { if (dur) { const z = clamp((view.width - HEAD - 60) / dur, 3, 400); last.current = z; setZoom(z); box.current!.scrollLeft = 0 } }
