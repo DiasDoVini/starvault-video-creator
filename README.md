@@ -9,6 +9,13 @@ Video and image editor for people who make STARVAULT content. It runs in the bro
 - **Items**: the 39 upgrades with the official type, price and description, ready to drop into a build or an item card.
 - **Scenes**: hero intro, versus, item build, tier list, victory, end card and more. They are ordinary clips, so everything can be changed.
 - **Private**: projects and imported files are stored in your browser and are not uploaded. Save a project file to keep a copy or move to another computer.
+- **Ready-made videos**: hero guide, top 5 plays, patch notes, match recap and build guide, with marked places for your own footage. Builds and duels saved in the Starvault calculator become scenes.
+- **Tactical board**: heroes on the official map, routes, arrows, zones and labels, explained step by step. Arrows that draw themselves also work on their own.
+- **Tournaments and streams**: bracket, score, line-up, schedule, and overlays with countdowns, filled in through a form.
+- **Time and camera**: freeze frame, slow motion and zoom on a play, green screen, masks in the game's shapes, and one-tap camera corners.
+- **Beats**: see the beat of your music, snap to it, and cut your clips on it.
+- **More ways out**: GIF, animated PNG, PNG frames and transparent WebM for OBS, with presets for Discord emoji and stickers.
+- **Safe work**: automatic copies to a folder (Chrome and Edge on a computer), one backup file with everything, and the editor opens without internet.
 - **Channel brand**: save your name, @handle, logo and two colours once, and every scene uses them.
 - **Narration**: record it straight onto the timeline, with the other sounds going down while you talk.
 - **Highlights**: mark the best moments with M and turn a long match into a highlight cut.
@@ -48,6 +55,8 @@ node tests/ui.mjs http://localhost:5173/
 node tests/e2e.mjs http://localhost:5173/
 node tests/scenes.mjs http://localhost:5173/
 node tests/phone.mjs http://localhost:5173/
+node tests/offline.mjs dist            # after a build
+node scripts/hear-kit.mjs http://localhost:5173/   # after adding sounds or clips to the kit
 ```
 
 To use a local site with the MCP server, set `STARVAULT_SITE=http://localhost:5173/`.

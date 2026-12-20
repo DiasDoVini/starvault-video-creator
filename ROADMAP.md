@@ -22,7 +22,7 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 
 ### Primeiro: ajudam quase todo criador
 
-- [ ] **Vídeos prontos para preencher** (M). Sequências completas: guia de herói em 30 s, top 5, notas de atualização, resumo de torneio. Hoje existem só cenas soltas.
+- [x] **Vídeos prontos para preencher** (M). Sequências completas: guia de herói em 30 s, top 5, notas de atualização, resumo de torneio. Hoje existem só cenas soltas.
 - [x] **Todos os formatos de uma vez** (P). Gerar cópias vertical, horizontal e quadrada do mesmo projeto, com o gameplay sobre fundo desfocado quando não couber.
 - [x] **Marca do canal** (P). Nome, @, logo e cores salvos uma vez e usados em todas as cenas.
 - [x] **Gravar narração** (P). Microfone direto na linha do tempo, com a música baixando sozinha durante a fala.
@@ -30,18 +30,18 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 
 ### Só fazem sentido para STARVAULT
 
-- [ ] **Trazer builds da Calculadora Starvault** (M). A calculadora não gera link de build: ela salva no navegador, no mesmo endereço do editor, que pode ler dali.
-- [ ] **Prancheta tática** (M). Mapa do jogo com heróis, setas e rotas animadas.
+- [x] **Trazer builds da Calculadora Starvault** (M). A calculadora não gera link de build: ela salva no navegador, no mesmo endereço do editor, que pode ler dali.
+- [x] **Prancheta tática** (M). Mapa do jogo com heróis, setas e rotas animadas.
 - [x] **Antes e depois de atualização** (P). Comparar valores de um herói ou item entre versões.
-- [ ] **Pacote de torneio** (M). Chaveamento, placar, escalação dos times e tarjas animadas com fundo transparente para OBS.
+- [x] **Pacote de torneio** (M). Chaveamento, placar, escalação dos times e tarjas animadas com fundo transparente para OBS.
 
 ### Edição
 
 - [x] **Marcar melhores momentos** (P). Uma tecla marca durante a reprodução e um botão corta e junta os trechos.
-- [ ] **Congelar quadro, câmera lenta gradual e zoom automático no lance** (M).
-- [ ] **Ondas e batidas da música** (M). Cortes que encaixam no ritmo.
-- [ ] **Fundo verde e máscaras** (M). Câmera do criador sobre o gameplay.
-- [ ] **Exportar GIF e vídeo com transparência** (M). Figurinhas para Discord e alertas de live.
+- [x] **Congelar quadro, câmera lenta gradual e zoom automático no lance** (M).
+- [x] **Ondas e batidas da música** (M). Cortes que encaixam no ritmo.
+- [x] **Fundo verde e máscaras** (M). Câmera do criador sobre o gameplay.
+- [x] **Exportar GIF e vídeo com transparência** (M). Figurinhas para Discord e alertas de live.
 - [x] **Selecionar vários itens com o dedo e zoom na prévia** (P).
 
 ### Publicação e comunidade
@@ -53,8 +53,8 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 
 ### Segurança do trabalho
 
-- [ ] **Cópia automática numa pasta do computador e lembrete de backup** (M).
-- [ ] **Abrir sem internet** (M). O editor e as mídias já usadas ficam guardados no aparelho.
+- [x] **Cópia automática numa pasta do computador e lembrete de backup** (M).
+- [x] **Abrir sem internet** (M). O editor e as mídias já usadas ficam guardados no aparelho.
 
 ## Limites conhecidos
 
