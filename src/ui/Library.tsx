@@ -8,6 +8,7 @@ import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
 import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
 import { samples as sampleWords } from '../model/variants'
 import { isLogo, sceneBrand, useBrand } from '../store/brand'
+import { db } from '../store/db'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { SlotsBar } from './Slots'
@@ -168,7 +169,11 @@ function AssetCard({ a }: { a: Asset }) {
     const p = useEditor.getState().project
     if (p && usedMedia(p).includes(a.id)) { toast(tr('This file is used in the project. Remove its clips first.', 'Este arquivo está em uso no projeto. Remova os clipes primeiro.'), { bad: true }); return }
     if (isLogo(a.id)) { toast(tr('This is the logo of your channel brand. Change the brand first.', 'Este é o logo da marca do canal. Mude a marca primeiro.'), { bad: true }); return }
-    await deleteMedia(a.id).catch(oops)
+    try {
+      const other = (await db.projects()).find(r => r.project.id !== p?.id && usedMedia(r.project).includes(a.id))
+      if (other) { toast(tr(`This file is used in “${other.project.name}”. Remove its clips there first.`, `Este arquivo está em uso em “${other.project.name}”. Remova os clipes de lá primeiro.`), { bad: true }); return }
+      await deleteMedia(a.id)
+    } catch (e) { oops(e) }
   }
   return <li className={`asset ${a.type}`}>
     <button type="button" draggable={!isPhone()} onDragStart={e => { e.dataTransfer.setData('text/x-starvault', refOf(a)); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => addAsset(a)} title={a.item ? `${name}\n${itemFacts(a.item)}\n${tr(a.item.text, a.item.textPt)}` : name}

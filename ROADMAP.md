@@ -26,7 +26,7 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 - [x] **Todos os formatos de uma vez** (P). Gerar cópias vertical, horizontal e quadrada do mesmo projeto, com o gameplay sobre fundo desfocado quando não couber.
 - [x] **Marca do canal** (P). Nome, @, logo e cores salvos uma vez e usados em todas as cenas.
 - [x] **Gravar narração** (P). Microfone direto na linha do tempo, com a música baixando sozinha durante a fala.
-- [ ] **Legendas automáticas** (G). Transcrever a fala no próprio navegador, com destaque palavra por palavra.
+- [x] **Legendas automáticas** (G). Transcrever a fala no próprio navegador, com destaque palavra por palavra.
 
 ### Só fazem sentido para STARVAULT
 
@@ -48,7 +48,7 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 
 - [x] **Assistente de publicação** (P). Título, descrição, hashtags, capítulos tirados da linha do tempo e aviso de duração por rede.
 - [x] **Prévia da thumbnail** (P). Como ela aparece pequena, no celular e ao lado de outras.
-- [ ] **Galeria de cenas da comunidade** (G). Salvar uma cena como modelo e compartilhar por arquivo ou link.
+- [x] **Galeria de cenas da comunidade** (G). Salvar uma cena como modelo e compartilhar por arquivo ou link.
 - [x] **Trocar o idioma do vídeo** (P). Duplicar o projeto em inglês ou português com os nomes e descrições oficiais.
 
 ### Segurança do trabalho

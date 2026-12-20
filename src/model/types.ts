@@ -19,6 +19,8 @@ export interface TextStyle {
   color: string; color2: string; align: 'left' | 'center' | 'right'; spacing: number; lineHeight: number
   stroke: string; strokeWidth: number; glow: string; glowSize: number
   bg: string; bgShape: 'none' | 'box' | 'slant' | 'notch'; bgPad: number; perLine: boolean
+  /** Seconds a countdown still has when the clip ends, because it goes on in another clip. */
+  after?: number
 }
 /** An arrow or a route. The points go from 0 to 1 inside the box of the clip. */
 export interface Route {
@@ -100,6 +102,8 @@ export interface Mark { id: string; t: number }
 /** A tempo corrected by hand: `at` is a strong beat, in seconds of the source. 0 BPM means that the sound has no beat. `follow` keeps the beats that were heard in music that changes speed. */
 export interface Tempo { bpm: number; at: number; follow?: boolean }
 export interface Project {
+  /** Which version of the project format this is. Projects from before it existed have none. */
+  format?: number
   id: string; name: string; kind: 'video' | 'image'
   width: number; height: number; fps: number; background: string
   /** First track is the bottom layer. */

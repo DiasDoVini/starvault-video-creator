@@ -164,7 +164,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   }
   const body = () => {
     if (cut) drawCut(ctx, c, cut)
-    else if (c.type === 'text') drawText(ctx, c.text!.text.includes(COUNTDOWN) ? { ...c, text: { ...c.text!, text: c.text!.text.replaceAll(COUNTDOWN, timeLeft(c.duration - lt)) } } : c, motion ? lt : NaN)
+    else if (c.type === 'text') drawText(ctx, c.text!.text.includes(COUNTDOWN) ? { ...c, text: { ...c.text!, text: c.text!.text.replaceAll(COUNTDOWN, timeLeft(c.duration - lt + (c.text!.after ?? 0))) } } : c, motion ? lt : NaN)
     else if (c.shape?.kind === 'route') drawRoute(ctx, c, motion ? lt : Infinity, scaleOf(ctx))
     else if (c.type === 'shape') drawShape(ctx, c)
     else if (frame) drawMedia(ctx, c, frame)

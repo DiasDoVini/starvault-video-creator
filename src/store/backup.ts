@@ -10,7 +10,7 @@ import { saveBrand, useBrand } from './brand'
 import { db, type ProjectRow } from './db'
 import { addProject, useEditor } from './editor'
 import { adoptScenes, scenesForBackup } from './scenes'
-import { adoptMedia, loadLibrary, packProject, unpackProject } from './library'
+import { adoptMedia, loadLibrary, lostMedia, packProject, unpackProject } from './library'
 
 type Folder = FileSystemDirectoryHandle & { queryPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>; requestPermission?(o: { mode: 'readwrite' }): Promise<PermissionState> }
 type Picker = (o: { id: string; mode: 'readwrite'; startIn: string }) => Promise<Folder>
@@ -48,11 +48,13 @@ async function removeMine(dir: FileSystemDirectoryHandle, name: string, project:
 
 const stateOf = (p: Project) => `${p.updated}|${p.name}`
 async function copyOne(dir: Folder, row: ProjectRow, was: Copied | undefined): Promise<Copied> {
-  const p = readProject(row.project), now = Date.now(), base = safeName(p.name), data = await packProject(p, markOf(p.id, now))
+  const p = readProject(row.project), now = Date.now(), base = safeName(p.name), lost = lostMedia(p), data = await packProject(p, markOf(p.id, now))
   const file = await freeName(dir, p.id, n => copyFile(base, n), true), before = await fileIn(dir, was?.file ?? file)
   let older = was?.older ?? []
   const at = before?.size ? (await readMark(before))?.at : undefined
-  if (before && at && (await isMine(before, p.id)) && at - (older[0]?.at ?? 0) >= APART) {
+  // a copy this browser did not write, for example from before its data was cleared, can be newer than what is here. And one with all the files is worth more than one without
+  const other = at !== was?.at || !was?.seen || lost > (was.lost ?? 0)
+  if (before && at && (await isMine(before, p.id)) && (other || at - (older[0]?.at ?? 0) >= APART)) {
     const old = await dir.getDirectoryHandle(OLDER, { create: true }), name = await freeName(old, p.id, n => olderFile(was?.base || base, at, n), false)
     await write(old, name, before)
     older = [{ name, at }, ...older]
@@ -61,7 +63,7 @@ async function copyOne(dir: Folder, row: ProjectRow, was: Copied | undefined): P
   if (was && was.file !== file) await removeMine(dir, was.file, p.id) // the project has a new name
   const gone = thin(older, keepOlder(data.size))
   if (gone.length) { const old = await dir.getDirectoryHandle(OLDER, { create: true }); for (const c of gone) await removeMine(old, c.name, p.id) }
-  return { file, base, seen: stateOf(p), at: now, size: data.size, older: older.filter(c => !gone.includes(c)) }
+  return { file, base, seen: stateOf(p), at: now, ...(lost && { lost }), size: data.size, older: older.filter(c => !gone.includes(c)) }
 }
 /** Finds copies made before, for example by this browser before its data was cleared. */
 async function recall(dir: Folder): Promise<Record<string, Copied>> {

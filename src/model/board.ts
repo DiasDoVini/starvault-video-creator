@@ -24,7 +24,7 @@ export function readBoard(raw: unknown): Board {
   const tokens: BoardToken[] = list(r.tokens, LIMITS.tokens).filter(t => typeof t.hero === 'string' && /^[\w-]{1,40}$/.test(t.hero)).map(t => ({ id: id(t.id, 't'), hero: t.hero as string, side: side(t.side, 'order'), x: num(t.x, 0.5), y: num(t.y, 0.5) }))
   const who = (v: unknown) => tokens.find(t => t.id === v) ?? tokens.find(t => t.hero === v)
   const steps = list(r.steps, LIMITS.steps).map((s): BoardStep => ({
-    id: id(s.id, 's'), text: typeof s.text === 'string' ? s.text.slice(0, 120) : '', dur: num(s.dur, STEP, 0.5, 60),
+    id: id(s.id, 's'), text: typeof s.text === 'string' ? s.text.slice(0, 400) : '', dur: num(s.dur, STEP, 0.5, 60),
     lines: list(s.lines, LIMITS.lines).flatMap((l): BoardLine[] => {
       const t = who(l.token), points = readPoints(l.points)
       // a way for a token may leave out its first point, which is always where the token stands
@@ -32,7 +32,7 @@ export function readBoard(raw: unknown): Board {
       return points.length < 2 ? [] : [{ id: id(l.id, 'l'), ...(t && { token: t.id }), side: t?.side ?? side(l.side), points, curve: l.curve === true, dash: l.dash === true }]
     }),
     zones: list(s.zones, LIMITS.zones).map((z): BoardZone => ({ id: id(z.id, 'z'), side: side(z.side), kind: z.kind === 'rect' ? 'rect' : 'ellipse', x: num(z.x, 0.5), y: num(z.y, 0.5), w: num(z.w, 0.2, 0.01), h: num(z.h, 0.2, 0.01) })),
-    labels: list(s.labels, LIMITS.labels).filter(l => typeof l.text === 'string' && l.text.trim()).map((l): BoardLabel => ({ id: id(l.id, 'b'), side: side(l.side), x: num(l.x, 0.5), y: num(l.y, 0.5), text: (l.text as string).slice(0, 60) })),
+    labels: list(s.labels, LIMITS.labels).filter(l => typeof l.text === 'string' && l.text.trim()).map((l): BoardLabel => ({ id: id(l.id, 'b'), side: side(l.side), x: num(l.x, 0.5), y: num(l.y, 0.5), text: (l.text as string).slice(0, 400) })),
   }))
   return settle({ size: num(r.size, 0.075, 0.03, 0.2), keep: r.keep !== false, tokens, steps: steps.length ? steps : [newStep(id('s1', 's'))] })
 }

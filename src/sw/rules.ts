@@ -52,5 +52,6 @@ export function tooMuch(files: { path: string; bytes: number; at: number }[], li
   for (const f of [...files].sort((a, b) => a.at - b.at)) { if (total <= limit) break; out.push(f.path); total -= f.bytes }
   return out
 }
-/** Shells to erase when a version starts: all but itself and the one before, which an open tab may still be using. `names` comes oldest first. */
-export const oldShells = (names: string[], version: string) => names.filter(n => isShell(n) && n !== shellCache(version)).slice(0, -1)
+/** Shells to erase when a version starts: all but itself and the one before, which an open tab may still be using. `names` comes oldest first.
+ * `ran` are the ones that were really used: a version that was downloaded and replaced before anybody accepted it is of no use to a tab. */
+export const oldShells = (names: string[], version: string, ran: string[] = names) => { const others = names.filter(n => isShell(n) && n !== shellCache(version)), keep = others.filter(n => ran.includes(n)).at(-1) ?? others.at(-1); return others.filter(n => n !== keep) }

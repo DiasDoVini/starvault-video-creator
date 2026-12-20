@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink } from 'mediabunny'
 import { create } from 'zustand'
 import { uid } from '../model/ops'
@@ -24,8 +25,15 @@ export const loadLibrary = () => (loading ??= (async () => {
   const assets = kit.status === 'fulfilled' ? kit.value.assets.map(a => ({ ...a, src: KIT + a.src, thumb: a.thumb && KIT + a.thumb, strip: a.strip && KIT + a.strip })) : []
   assets.forEach(a => [a.id, ...(a.was ?? [])].forEach(id => kitById.set(id, a)))
   const user = rows.status === 'fulfilled' ? rows.value.sort((a, b) => b.added - a.added).map(register) : []
+  mediaRead = rows.status === 'fulfilled'
   useLibrary.setState({ kit: assets, heroes: kit.status === 'fulfilled' ? kit.value.heroes : [], user, ready: true, error: errors.join('; ') })
 })())
+let mediaRead = false
+/** Files of a project that are not in this browser. Throws when the browser could not say which ones there are. */
+export function lostMedia(p: Project): number {
+  if (!mediaRead) throw new Error(tr('your imported files could not be read. Reload the page', 'não foi possível ler seus arquivos importados. Recarregue a página'))
+  return usedMedia(p).filter(id => !blobs.has(id)).length
+}
 
 /** Looks up 'kit:<id>' or 'user:<id>'. */
 export function getAsset(ref?: string): Asset | undefined {

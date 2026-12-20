@@ -10,8 +10,11 @@ const scope = sw.registration.scope, keyOf = (path: string) => kitKey(scope, pat
 const hex = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('')
 const shells = async () => (await caches.keys()).filter(isShell)
 
+/** Left in the shell of a version when it starts to answer. */
+const RAN = `${scope}.ran`
+
 sw.addEventListener<Later>('install', e => e.waitUntil((async () => {
-  const cache = await caches.open(shellCache(BUILD.version)), older = await shells()
+  const mine = shellCache(BUILD.version), known = await caches.has(mine), cache = await caches.open(mine), older = await shells()
   // all or nothing: if any file is missing or still from the version before, this worker is dropped and the browser tries again later
   await Promise.all(Object.entries(BUILD.shell).map(async ([path, rev]) => {
     const key = scope + path
@@ -21,11 +24,14 @@ sw.addEventListener<Later>('install', e => e.waitUntil((async () => {
     const body = await r.arrayBuffer()
     if (!(await hex(body)).startsWith(rev)) throw new Error(`${path} is not the one of this version yet`)
     await cache.put(key, new Response(body, { headers: { 'Content-Type': r.headers.get('Content-Type') ?? '' } }))
-  }))
+  })).catch(async err => { if (!known) await caches.delete(mine); throw err })
 })()))
 
 sw.addEventListener<Later>('activate', e => e.waitUntil((async () => {
-  for (const name of oldShells(await shells(), BUILD.version)) await caches.delete(name)
+  const names = await shells(), ran: string[] = []
+  for (const n of names) if (await (await caches.open(n)).match(RAN)) ran.push(n)
+  for (const name of oldShells(names, BUILD.version, ran)) await caches.delete(name)
+  await (await caches.open(shellCache(BUILD.version))).put(RAN, new Response(''))
   for (const name of [SEEN, KEPT]) {
     const cache = await caches.open(name)
     for (const q of await cache.keys()) { const { path, rev } = readKey(scope, q.url); if (q.url !== USED && BUILD.kit[path]?.[0] !== rev) await cache.delete(q) }

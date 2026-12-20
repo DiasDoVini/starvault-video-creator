@@ -1,5 +1,5 @@
 // Marked moments, and the highlight cut that keeps only what is around them.
-import { MIN_DUR, clamp, clipEnd, pace, projectDuration, shiftKeys, structuredCloneSafe, uid } from './ops'
+import { MIN_DUR, clamp, clipEnd, leaveBoard, pace, projectDuration, shiftKeys, structuredCloneSafe, uid } from './ops'
 import type { Clip, Project, Track } from './types'
 
 const sort = (p: Project) => p.marks!.sort((a, b) => a.t - b.t)
@@ -29,15 +29,15 @@ function slice(c: Clip, a: number, b: number): Clip | null {
   if (to - from < MIN_DUR - 1e-6) return null
   const n = structuredCloneSafe(c)
   n.start = from; n.duration = to - from
-  if (cut > 1e-4) { n.in = c.in + cut * pace(c); n.keys = shiftKeys(c.keys, cut); n.fadeIn = 0; n.animIn.type = 'none'; n.transition.type = 'none' }
-  if (clipEnd(c) - to > 1e-4) { n.fadeOut = 0; n.animOut.type = 'none' }
+  if (cut > 1e-4) { n.in = c.in + cut * pace(c); n.keys = shiftKeys(c.keys, cut); n.fadeIn = 0; n.animIn.type = 'none'; n.transition.type = 'none'; if (n.shape?.route) n.shape.route.delay -= cut; n.said?.list.forEach(w => { w.t -= cut }) }
+  if (clipEnd(c) - to > 1e-4) { if (n.text) n.text.after = (n.text.after ?? 0) + clipEnd(c) - to; n.fadeOut = 0; n.animOut.type = 'none' }
   return n
 }
 /** A cut a few hundredths of a second inside a clip leaves a piece too short to exist. The piece next to it covers the hole, so nothing black flashes. */
 function mend(list: Clip[], whole: Clip[], a: number, b: number) {
   const first = list[0], last = list.at(-1), g = first ? first.start - a : 0, h = last ? b - clipEnd(last) : 0
-  if (g > 1e-4 && g < MIN_DUR && whole.some(c => Math.abs(clipEnd(c) - first.start) < 1e-3)) { first.start = a; first.duration += g; first.in = Math.max(0, first.in - g * pace(first)); for (const l of Object.values(first.keys)) for (const k of l) k.t += g }
-  if (h > 1e-4 && h < MIN_DUR && whole.some(c => Math.abs(c.start - clipEnd(last!)) < 1e-3)) last!.duration += h
+  if (g > 1e-4 && g < MIN_DUR && whole.some(c => Math.abs(clipEnd(c) - first.start) < 1e-3)) { first.start = a; first.duration += g; first.in = Math.max(0, first.in - g * pace(first)); for (const l of Object.values(first.keys)) for (const k of l) k.t += g; if (first.shape?.route) first.shape.route.delay += g; first.said?.list.forEach(w => { w.t += g }) }
+  if (h > 1e-4 && h < MIN_DUR && whole.some(c => Math.abs(c.start - clipEnd(last!)) < 1e-3)) { last!.duration += h; if (last!.text?.after) last!.text.after = Math.max(0, last!.text.after - h) }
   return list
 }
 /** Cuts the chosen layers down to the ranges and closes the gaps. All of them use the same times, so sound stays in sync.
@@ -50,7 +50,7 @@ export function highlightCut(p: Project, ranges: [number, number][], tracks: str
     if (!tracks.includes(t.id)) { t.clips = t.clips.flatMap(c => slice(c, 0, len) ?? []); continue }
     const used = new Set<string>()
     t.clips = ranges.flatMap(([a, b], i) => mend(t.clips.flatMap(c => slice(c, a, b) ?? []), t.clips, a, b).map(n => {
-      if (used.has(n.id)) n.id = uid('c')
+      if (used.has(n.id)) { n.id = uid('c'); leaveBoard(n, String(i + 1)) }
       used.add(n.id); n.start = starts[i] + n.start - a
       return n
     }))

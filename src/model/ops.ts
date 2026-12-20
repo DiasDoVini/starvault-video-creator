@@ -1,4 +1,5 @@
-import { hubs, readBoard } from './board'
+import { BOARD, hubs, readBoard } from './board'
+import { tr } from '../i18n'
 import { readSaid } from './captions'
 import { LINE, readRoute } from './route'
 import { ANIMS, BLENDS, FONTS, MASKS, SHAPES, TRANSITIONS } from './types'
@@ -19,10 +20,12 @@ export const defaultShape = (): ShapeStyle => ({ kind: 'slant', fill: '#7a2bff',
 export const defaultChroma = (): Chroma => ({ color: '#00b140', tolerance: 0.35, softness: 0.15, spill: 0.6 })
 export const defaultMask = (): Mask => ({ kind: 'circle', x: 0.5, y: 0.5, w: 1, h: 1, radius: 0.15, feather: 0 })
 
+/** Goes up when a project can hold something that an older version of the editor would throw away. */
+export const FORMAT = 2
 export function newProject(p: Partial<Project> = {}): Project {
   const now = Date.now(), kind = p.kind ?? 'video'
   return {
-    id: uid('p'), name: 'Untitled', kind, width: 1920, height: 1080, fps: 30, background: '#0b0718',
+    format: FORMAT, id: uid('p'), name: 'Untitled', kind, width: 1920, height: 1080, fps: 30, background: '#0b0718',
     tracks: kind === 'video' ? [newTrack('visual', 'V1'), newTrack('audio', 'A1')] : [newTrack('visual', 'L1')],
     created: now, updated: now, ...p,
   }
@@ -111,6 +114,13 @@ export const shiftKeys = (keys: Clip['keys'], by: number): Clip['keys'] => {
   }
   return out
 }
+/** The second half of a piece of a tactical board is an ordinary clip: the board has one clip for each piece, and would take the others away when it changes. */
+export function leaveBoard(c: Clip, part: string) {
+  delete c.board
+  if (c.tpl?.id !== BOARD) return
+  delete c.tpl
+  if (c.group) c.group = `${c.group.slice(0, 50)}-${part}`
+}
 /** Cuts a clip at a timeline time. Returns the id of the right half. */
 export function splitClip(p: Project, id: string, at: number): string | null {
   const f = findClip(p, id)
@@ -122,7 +132,8 @@ export function splitClip(p: Project, id: string, at: number): string | null {
   right.transition = { ...right.transition, type: 'none' }
   if (right.shape?.route) right.shape.route.delay -= cut // the arrow goes on drawing from where it was
   right.said?.list.forEach(w => { w.t -= cut })
-  delete right.board
+  leaveBoard(right, '2')
+  if (left.text) left.text.after = (left.text.after ?? 0) + right.duration
   left.duration = cut; left.fadeOut = 0
   left.animOut = { ...left.animOut, type: 'none' }
   f.track.clips.splice(f.index + 1, 0, right)
@@ -312,6 +323,7 @@ export function patchClip(c: Clip, raw: unknown): Clip {
       spacing: num(tx.spacing, d.spacing, -50, 200), lineHeight: num(tx.lineHeight, d.lineHeight, 0.5, 3), stroke: color(tx.stroke, d.stroke), strokeWidth: num(tx.strokeWidth, d.strokeWidth, 0, 200),
       glow: color(tx.glow, d.glow), glowSize: num(tx.glowSize, d.glowSize, 0, 300), bg: color(tx.bg, d.bg), bgShape: one(tx.bgShape, ['none', 'box', 'slant', 'notch'], d.bgShape), bgPad: num(tx.bgPad, d.bgPad, 0, 500), perLine: bool(tx.perLine, d.perLine),
     }
+    const after = num(tx.after, d.after ?? 0, 0, 1e6); if (after) n.text.after = after
   }
   if (c.type === 'shape') {
     const d = c.shape ?? defaultShape()
@@ -324,6 +336,7 @@ export function patchClip(c: Clip, raw: unknown): Clip {
 export function readProject(raw: unknown): Project {
   const p = obj(raw)
   if (!Array.isArray(p.tracks)) throw new Error('Not a Starvault project')
+  if (typeof p.format === 'number' && p.format > FORMAT) throw new Error(tr('This was made with a newer version of the editor. Reload the page to update it.', 'Isto foi feito em uma versão mais nova do editor. Recarregue a página para atualizar.'))
   const base = newProject({ kind: p.kind === 'image' ? 'image' : 'video' })
   const out: Project = {
     ...base, id: typeof p.id === 'string' && /^[\w-]{1,40}$/.test(p.id) ? p.id : base.id, name: str(p.name, 'Untitled', 120), width: Math.round(num(p.width, 1920, 16, 7680)), height: Math.round(num(p.height, 1080, 16, 7680)),

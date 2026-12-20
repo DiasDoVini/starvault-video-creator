@@ -115,16 +115,16 @@ export function Home({ at }: { at?: string }) {
 function ProjectCard({ row, onChange, onDelete }: { row: ProjectRow; onChange: () => void; onDelete: () => void }) {
   const p = row.project, [url, setUrl] = useState(''), [naming, setNaming] = useState(false), [copies, setCopies] = useState<'' | 'sizes' | 'language'>(''), [offline, setOffline] = useState(false)
   useEffect(() => { if (!row.cover) return; const u = URL.createObjectURL(row.cover); setUrl(u); return () => URL.revokeObjectURL(u) }, [row.cover])
-  const rename = async (name: string) => { setNaming(false); if (name.trim() && name !== p.name) { await db.saveProject({ ...row, project: { ...p, name: name.trim().slice(0, 120) } }); onChange() } }
+  const rename = async (name: string) => { setNaming(false); if (name.trim() && name !== p.name) { const now = (await db.project(p.id)) ?? row; await db.saveProject({ ...now, project: { ...now.project, name: name.trim().slice(0, 120) } }); onChange() } }
   return <li className="project">
     <a href={`#/edit/${p.id}`} className="cover" aria-label={p.name}>{url ? <img src={url} alt="" /> : <span className="no-cover"><Icon name={p.kind === 'video' ? 'film' : 'image'} size={34} /></span>}<b>{p.kind === 'video' ? fmtTime(projectDuration(p), p.fps).slice(0, 5) : tr('Image', 'Imagem')}</b></a>
     <div className="project-foot">{naming ? <input autoFocus defaultValue={p.name} aria-label={tr('Project name', 'Nome do projeto')} onBlur={e => rename(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false) }} /> : <div><strong>{p.name}</strong><small>{p.width} × {p.height}, {new Date(p.updated).toLocaleDateString(tr('en', 'pt-BR'), { day: 'numeric', month: 'short' })}</small></div>}
       <Menu label={tr(`Options for ${p.name}`, `Opções de ${p.name}`)} items={[
         { label: tr('Rename', 'Renomear'), run: () => setNaming(true) },
-        { label: tr('Duplicate', 'Duplicar'), run: () => { const id = uid('p'); db.saveProject({ id, cover: row.cover, project: { ...p, id, name: tr(`${p.name} (copy)`, `${p.name} (cópia)`), updated: Date.now() } }).then(onChange).catch(oops) } },
+        { label: tr('Duplicate', 'Duplicar'), run: () => { const id = uid('p'); db.project(p.id).then(now => now ?? row).then(now => db.saveProject({ id, cover: now.cover, project: { ...now.project, id, name: tr(`${p.name} (copy)`, `${p.name} (cópia)`), updated: Date.now() } })).then(onChange).catch(oops) } },
         { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') },
         { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') },
-        { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } },
+        { label: tr('Save as file', 'Salvar como arquivo'), run: () => { db.project(p.id).then(now => saveCopy(now?.project ?? p)).catch(oops) } },
         { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) },
         { label: tr('Delete', 'Excluir'), bad: true, run: onDelete },
       ]} /></div>

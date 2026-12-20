@@ -34,11 +34,25 @@ function piece(c: Clip, a: number, b: number): Clip {
 /** `to` says where each moment of the timeline goes. What already plays stays where it is, and the pieces of a scene move together. */
 function makeRoom(p: Project, own: Track, from: number, to: (t: number) => number, others: boolean) {
   const first = new Map<string, number>()
+  // a caption goes with the voice it shows: a narration that keeps playing, or the sound of the clip that changes
+  const moved = (t: number) => (t < from - EPS ? t : to(t)), voices = p.tracks.filter(t => t !== own && !t.muted).flatMap(t => t.clips.filter(c => c.voice).map(c => ({ a: c.start, b: clipEnd(c), by: !t.locked && c.start >= from - EPS ? to(c.start) - c.start : 0 })))
+  const spoken = new Map<Clip, (t: number) => number>()
+  for (const c of p.tracks.flatMap(t => t.clips)) if (c.said) {
+    const v = voices.find(v => v.a < c.start + c.duration / 2 && v.b > c.start + c.duration / 2)
+    spoken.set(c, v ? t => t + v.by : moved)
+  }
   for (const c of p.tracks.flatMap(t => t.clips)) if (c.group) first.set(c.group, Math.min(first.get(c.group) ?? Infinity, c.start))
   for (const t of p.tracks) {
     if (t !== own && (!others || t.locked)) continue
     let end = 0
     for (const c of t.clips) {
+      const follow = t !== own && spoken.get(c)
+      if (follow) {
+        const at = Math.max(follow(c.start), end), stop = follow(clipEnd(c))
+        for (const w of c.said!.list) { const a = follow(c.start + w.t), b = follow(c.start + w.t + w.d); w.t = a - at; w.d = b - a }
+        c.start = at; c.duration = Math.max(MIN_DUR, stop - at); end = clipEnd(c)
+        continue
+      }
       const lead = t !== own && c.group ? first.get(c.group)! : c.start
       if (lead >= from - EPS) c.start += to(lead) - lead
       c.start = Math.max(c.start, end); end = clipEnd(c)

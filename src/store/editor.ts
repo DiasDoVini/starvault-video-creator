@@ -48,14 +48,23 @@ export const seek = (t: number) => usePlayback.setState({ t: Math.max(0, t) })
 let timer = 0, dirty = false
 let coverOf: ((p: Project) => Promise<Blob | undefined>) | undefined
 export const setCoverMaker = (fn: typeof coverOf) => { coverOf = fn }
-export async function flush() {
+let writing: Promise<void> | undefined
+/** Returns when everything up to now is stored, also when a save was already on its way. */
+export async function flush(): Promise<void> {
   clearTimeout(timer)
-  const p = get().project
-  if (!p || !dirty || get().stolen) return
+  while (writing) await writing
+  if (!get().project || !dirty || get().stolen) return
+  writing = store(get().project!).finally(() => { writing = undefined })
+  await writing
+}
+async function store(p: Project) {
   dirty = false
   try {
-    const cover = await coverOf?.(p).catch(() => undefined)
-    await db.saveProject({ id: p.id, project: p, cover: cover ?? (await db.project(p.id))?.cover })
+    // the work first: the picture for the home page can take a while, or never come
+    const was = (await db.project(p.id))?.cover
+    await db.saveProject({ id: p.id, project: p, cover: was })
+    const cover = await Promise.race([coverOf?.(p).catch(() => undefined), new Promise<undefined>(ok => setTimeout(ok, 5000))])
+    if (cover && !get().stolen) await db.saveProject({ id: p.id, project: p, cover })
     if (!dirty) set({ save: 'saved' })
   } catch (e) { console.error('Could not save the project', e); dirty = true; set({ save: 'error' }) }
 }
@@ -68,7 +77,7 @@ useEditor.subscribe((s, prev) => {
 })
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.hidden) void flush() })
-  addEventListener('beforeunload', e => { if (dirty) { void flush(); e.preventDefault() } })
+  addEventListener('beforeunload', e => { if (dirty || writing) { void flush(); e.preventDefault() } })
 }
 
 /* ---------- opening: one tab per project, so two tabs never overwrite each other ---------- */
@@ -85,6 +94,7 @@ function lock(id: string, steal: boolean): Promise<boolean> {
   })
 }
 export async function openProject(id: string, steal = false): Promise<'ok' | 'missing' | 'busy'> {
+  if (closing) await closing
   if (get().project?.id === id && !get().stolen) return 'ok'
   await closeProject()
   if (!(await lock(id, steal))) return 'busy'
@@ -96,7 +106,9 @@ export async function openProject(id: string, steal = false): Promise<'ok' | 'mi
   set({ project, selection: [], past: [], future: [], save: 'saved', stolen: false, pane: project.tracks.some(t => t.clips.length) ? 'stage' : 'library' })
   return 'ok'
 }
-export async function closeProject() {
+let closing: Promise<void> | undefined
+export const closeProject = (): Promise<void> => (closing ??= shut().finally(() => { closing = undefined }))
+async function shut() {
   await flush()
   opened++; release?.(); release = undefined
   usePlayback.setState({ playing: false, t: 0 })

@@ -19,6 +19,7 @@ export async function startOffline() {
   if (!OFFLINE || new URLSearchParams(location.search).has('fresh')) { // ?fresh opens the site straight from the internet, in case something is wrong with the saved copy
     for (const r of await mine()) await r.unregister()
     for (const n of await caches.keys()) if (isOurs(n)) await caches.delete(n)
+    localStorage.removeItem(PINS) // nothing is kept any more, and the menus must not say so
     return
   }
   if (document.readyState !== 'complete') await new Promise(ok => addEventListener('load', ok, { once: true }))
@@ -34,6 +35,7 @@ export async function startOffline() {
     found(reg.waiting); found(reg.installing)
     await sw.ready
     useOffline.setState({ state: 'ready' })
+    void renew().catch(e => console.warn('Some kept files could not be renewed', e))
     const look = () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}) }
     setInterval(look, 60 * 60e3); document.addEventListener('visibilitychange', look)
   } catch (e) { console.warn('Working offline is not available here', e); useOffline.setState({ state: 'none' }) }
@@ -83,6 +85,18 @@ export async function keep(p: Project, step: (bytes: number) => void, signal?: A
     await kept.put(f.key, new Response(r.body.pipeThrough(count), { headers: { 'Content-Type': r.headers.get('Content-Type') ?? '', 'Content-Length': String(f.bytes) } }))
   }
   localStorage.setItem(PINS, JSON.stringify({ ...readPins(), [p.id]: all.map(n => n.path) }))
+}
+/** A new version can bring new files for the same pictures and clips, and the worker drops the old ones. Those that somebody asked to keep are downloaded again. */
+async function renew() {
+  const paths = new Set(Object.values(readPins()).flat())
+  if (!paths.size || !navigator.onLine) return
+  const b = await list(), kept = await caches.open(KEPT)
+  for (const path of paths) {
+    const f = b.kit[path], key = f && kitKey(scope(), path, f[0])
+    if (!key || (await kept.match(key))) continue
+    const r = await fetch(key)
+    if (r.ok) await kept.put(key, r)
+  }
 }
 /** Stops keeping the media of a project. Files that another kept project needs stay. */
 export async function letGo(id: string) {

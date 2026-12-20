@@ -4,7 +4,7 @@ import type { Asset } from './types'
 /* ---------- copies in a folder ---------- */
 export interface Copy { name: string; at: number }
 /** What is known about the copies of one project. `base` is the name it had, `seen` the state of the project that was copied. */
-export interface Copied { file: string; base: string; seen: string; at: number; size: number; older: Copy[] }
+export interface Copied { file: string; base: string; seen: string; at: number; size: number; /** Files of the project that were missing in this copy. */ lost?: number; older: Copy[] }
 const END = '.starvault'
 /** The project name as a file name that every system accepts. */
 export function safeName(name: string): string {

@@ -16,6 +16,8 @@ Video and image editor for people who make STARVAULT content. It runs in the bro
 - **Beats**: see the beat of your music, snap to it, and cut your clips on it.
 - **More ways out**: GIF, animated PNG, PNG frames and transparent WebM for OBS, with presets for Discord emoji and stickers.
 - **Safe work**: automatic copies to a folder (Chrome and Edge on a computer), one backup file with everything, and the editor opens without internet.
+- **Automatic captions**: turns the voice of a video into captions inside the browser, with each word highlighted as it is said. The speech model is downloaded once from Hugging Face, when you ask for it, and the sound never leaves the device.
+- **Scenes of your own**: save clips as a scene, fill it in again in any size, share it by file or link, and browse the [scene gallery](https://diasdovini.github.io/starvault-video-creator/#/gallery). [How to send one](CONTRIBUTING.md).
 - **Channel brand**: save your name, @handle, logo and two colours once, and every scene uses them.
 - **Narration**: record it straight onto the timeline, with the other sounds going down while you talk.
 - **Highlights**: mark the best moments with M and turn a long match into a highlight cut.
