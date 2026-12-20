@@ -7,6 +7,7 @@ import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { TEMPLATES, updateScene } from '../model/templates'
 import { getAsset, refOf, useLibrary } from '../store/library'
 import { Align } from './Align'
+import { Cutout, Plays } from './Effects'
 import { addText } from './Library'
 import { DuckRange } from './Record'
 import { duplicate, remove, shift, srcDur } from './act'
@@ -52,7 +53,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
   const now = usePlayback(s => (s.playing ? -1 : s.t)), lt = now < 0 ? 0 : Math.min(Math.max(0, now - c.start), c.duration)
   const set = (fn: (x: Clip) => void, key = '') => edit(d => { for (const id of ids) { const f = findClip(d, id); if (f) fn(f.clip) } }, key && `${key}${ids.join()}`)
   const end = { onEnd: endMerge }
-  const a = getAsset(c.asset), visual = !clips.some(x => x.type === 'audio'), hasSound = clips.every(x => x.type === 'audio' || (x.type === 'video' && getAsset(x.asset)?.audio !== false))
+  const a = getAsset(c.asset), visual = !clips.some(x => x.type === 'audio'), hasSound = clips.every(x => x.type === 'audio' || (x.type === 'video' && !x.freeze && getAsset(x.asset)?.audio !== false))
   const track = findClip(p, c.id)!.track, before = track.clips[track.clips.findIndex(x => x.id === c.id) - 1], joined = before && Math.abs(clipEnd(before) - c.start) < 0.05
   const scene = c.group ? p.tracks.flatMap(t => t.clips).filter(x => x.group === c.group) : []
   const keyBtn = (prop: KeyProp) => {
@@ -123,14 +124,16 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
         {here.length > 0 && <Pick label={tr('Movement to the next one', 'Movimento até o próximo')} value={here[0].ease ?? 'inout'} options={L.eases()} onChange={v => set(x => { for (const k of props) for (const q of x.keys[k]!) if (Math.abs(q.t - lt) < 0.02) q.ease = v })} />}</div>}
     </Section>}
 
+    {video && one && all('video', 'image') && <Plays p={p} c={c} />}
     {video && (visual || one) && <Section title={visual ? tr('Motion and time', 'Movimento e tempo') : tr('Time', 'Tempo')}>
       {visual && timed(tr('Entrance', 'Entrada'), 'animIn')}{visual && timed(tr('Exit', 'Saída'), 'animOut')}
       {visual && one && joined && timed(tr('Transition from the previous clip', 'Transição do clipe anterior'), 'transition')}
       {one && <div className="pair"><Num label={tr('Duration', 'Duração')} unit="s" value={c.duration} step={0.1} digits={2} min={0.05} onChange={v => edit(d => trimClip(d, c.id, 'end', c.start + v, srcDur(c)), `dur${c.id}`)} {...end} />
-        {(c.type === 'video' || c.type === 'audio') && <Num label={tr('Speed', 'Velocidade')} unit="×" value={c.speed} step={0.05} digits={2} min={0.1} max={8} onChange={v => edit(d => setSpeed(d, c.id, v), `spd${c.id}`)} {...end} />}</div>}
-      {one && a?.duration && <Check label={tr('Repeat when the source ends', 'Repetir quando a fonte acabar')} value={c.loop} onChange={v => set(x => { x.loop = v; if (!v && a.duration) x.duration = Math.min(x.duration, Math.max(0.05, (a.duration - x.in) / x.speed)) })} />}
+        {(c.type === 'video' || c.type === 'audio') && !c.freeze && <Num label={tr('Speed', 'Velocidade')} unit="×" value={c.speed} step={0.05} digits={2} min={0.1} max={8} onChange={v => edit(d => setSpeed(d, c.id, v), `spd${c.id}`)} {...end} />}</div>}
+      {one && a?.duration && !c.freeze && <Check label={tr('Repeat when the source ends', 'Repetir quando a fonte acabar')} value={c.loop} onChange={v => set(x => { x.loop = v; if (!v && a.duration) x.duration = Math.min(x.duration, Math.max(0.05, (a.duration - x.in) / x.speed)) })} />}
     </Section>}
 
+    {one && all('video', 'image') && <Cutout key={c.id} p={p} c={c} />}
     {video && hasSound && <Section title={tr('Sound', 'Som')}>
       <Range label={tr('Volume', 'Volume')} value={c.volume} onChange={v => set(x => { x.volume = v }, 'vol')} {...end} />
       <div className="pair"><Num label={tr('Fade in', 'Subida')} unit="s" value={c.fadeIn} step={0.1} digits={1} min={0} max={60} onChange={v => set(x => { x.fadeIn = v }, 'fi')} {...end} /><Num label={tr('Fade out', 'Descida')} unit="s" value={c.fadeOut} step={0.1} digits={1} min={0} max={60} onChange={v => set(x => { x.fadeOut = v }, 'fo')} {...end} /></div>

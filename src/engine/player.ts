@@ -3,7 +3,9 @@ import { clipEnd, projectDuration } from '../model/ops'
 import type { Clip, Project } from '../model/types'
 import { useEditor, usePlayback } from '../store/editor'
 import { getAsset, useLibrary } from '../store/library'
+import { follows } from '../model/time'
 import { levelAt } from '../model/voice'
+import { onChroma } from './chroma'
 import { duckOf } from './duck'
 import { activeItems, drawFrame, loadFonts, sourceTime, type Frame } from './render'
 
@@ -19,7 +21,7 @@ export function imageFor(ref: string | undefined, ready?: () => void): HTMLImage
   return null
 }
 
-interface Media { el: HTMLMediaElement; src: string; used: number; silent?: boolean }
+interface Media { el: HTMLMediaElement; src: string; used: number; silent?: boolean; /** Shown while the file looks for the exact frame of a still. */ last?: Frame }
 /** The most pixels a zoomed preview paints. */
 const MOST = 2560 * 1440
 class Player {
@@ -39,6 +41,7 @@ class Player {
     usePlayback.subscribe((s, p) => { if (s.t !== p.t && !s.playing) this.invalidate() })
     useLibrary.subscribe(() => this.invalidate())
     void loadFonts().then(() => this.invalidate())
+    onChroma(this.invalidate)
   }
   attach(canvas: HTMLCanvasElement | null) { this.canvas = canvas; this.invalidate() }
   look(seen: { x: number; y: number; w: number; h: number }) { this.seen = seen; this.invalidate() }
@@ -99,10 +102,15 @@ class Player {
       if ((c.type === 'audio' || c.type === 'video') && c.start <= t + 1e-6 && t < clipEnd(c) && (c.type === 'audio' ? !tr.muted : !tr.hidden || !tr.muted)) live.set(c.id, { c, lt: t - c.start, muted: tr.muted })
     // the outgoing clip of a running transition keeps playing silently
     for (const it of activeItems(p, t)) if (it.prev?.clip.type === 'video') live.set(it.prev.clip.id, { c: it.prev.clip, lt: it.prev.lt, muted: true })
+    // the next part of the same footage takes the file that is already running, so a slow motion, a still or a plain cut has no hiccup
+    if (playing) for (const tr of p.tracks) tr.clips.forEach((c, i) => {
+      const a = tr.clips[i - 1], m = a && live.has(c.id) && follows(a, c) ? this.media.get(a.id) : undefined
+      if (m) { if (c.freeze) m.last = copyOf(m.el); this.drop(c.id); this.media.delete(a.id); this.media.set(c.id, m) }
+    })
     for (const { c, lt, muted } of live.values()) {
       const el = this.element(c)
       if (!el) continue
-      const a = getAsset(c.asset), want = sourceTime(c, lt, a?.duration), end = !c.loop && a?.duration && c.in + lt * c.speed >= a.duration
+      const a = getAsset(c.asset), want = sourceTime(c, lt, a?.duration), end = c.freeze || (!c.loop && a?.duration && c.in + lt * c.speed >= a.duration)
       // iPhones ignore volume, so silence also goes through muted
       const level = muted || this.quiet?.(c) ? 0 : gainAt(c, lt) * (c.voice ? 1 : levelAt(duck, t)), m = this.media.get(c.id)!
       el.volume = level; el.muted = !level || !!m.silent
@@ -113,15 +121,17 @@ class Player {
       } else { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - want) > 0.008 && !el.seeking) el.currentTime = want }
     }
     for (const [id, m] of this.media) if (!live.has(id) && !m.el.paused) m.el.pause()
-    if (playing) for (const tr of p.tracks) for (const c of tr.clips) // warm up what comes next
-      if ((c.type === 'audio' || c.type === 'video') && c.start > t && c.start < t + 2 && !live.has(c.id)) { const el = this.element(c); if (el && Math.abs(el.currentTime - c.in) > 0.02 && !el.seeking) el.currentTime = c.in }
+    if (playing) for (const tr of p.tracks) for (const [i, c] of tr.clips.entries()) // warm up what comes next
+      if ((c.type === 'audio' || c.type === 'video') && !follows(tr.clips[i - 1], c) && c.start > t && c.start < t + 2 && !live.has(c.id)) { const el = this.element(c); if (el && Math.abs(el.currentTime - c.in) > 0.02 && !el.seeking) el.currentTime = c.in }
     if (this.media.size > 14) [...this.media].filter(([id]) => !live.has(id)).sort((a, b) => a[1].used - b[1].used).slice(0, this.media.size - 10).forEach(([id]) => this.drop(id))
   }
 
+  /** The picture a clip is showing now, before any effect. */
+  source = (c: Clip) => this.frame(c)
   private frame = (c: Clip): Frame | null => {
     if (c.type === 'image') { const im = imageFor(c.asset, this.invalidate); return im && { img: im, w: im.naturalWidth, h: im.naturalHeight } }
-    const el = this.media.get(c.id)?.el
-    return el instanceof HTMLVideoElement && el.readyState >= 2 ? { img: el, w: el.videoWidth, h: el.videoHeight } : null
+    const m = this.media.get(c.id), el = m?.el
+    return el instanceof HTMLVideoElement && el.readyState >= 2 ? { img: el, w: el.videoWidth, h: el.videoHeight } : (c.freeze && m?.last) || null
   }
   private paint(p: Project, t: number) {
     const cv = this.canvas
@@ -138,5 +148,10 @@ class Player {
     drawFrame(ctx, p, dur && t >= dur ? dur - 0.001 : t, this.frame)
   }
 }
-export const gainAt = (c: Clip, lt: number) => Math.max(0, Math.min(1, c.volume * Math.min(1, c.fadeIn ? lt / c.fadeIn : 1) * Math.min(1, c.fadeOut ? (c.duration - lt) / c.fadeOut : 1)))
+function copyOf(el: HTMLMediaElement): Frame | undefined {
+  if (!(el instanceof HTMLVideoElement) || el.readyState < 2) return
+  const cv = document.createElement('canvas'); cv.width = el.videoWidth; cv.height = el.videoHeight; cv.getContext('2d')!.drawImage(el, 0, 0)
+  return { img: cv, w: cv.width, h: cv.height }
+}
+export const gainAt = (c: Clip, lt: number) => c.freeze ? 0 : Math.max(0, Math.min(1, c.volume * Math.min(1, c.fadeIn ? lt / c.fadeIn : 1) * Math.min(1, c.fadeOut ? (c.duration - lt) / c.fadeOut : 1)))
 export const player = new Player()

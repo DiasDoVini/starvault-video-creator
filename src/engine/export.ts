@@ -3,10 +3,12 @@ import {
   ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, Input, Mp4OutputFormat, Output, StreamTarget, VideoSampleSink, WebMOutputFormat,
   getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, type StreamTargetChunk, type VideoSample,
 } from 'mediabunny'
+import { tr } from '../i18n'
 import { clipEnd, projectDuration } from '../model/ops'
 import type { Clip, Project } from '../model/types'
 import { levelAt, type Point } from '../model/voice'
 import { assetBlob, getAsset } from '../store/library'
+import { missed } from './chroma'
 import { duckOf } from './duck'
 import { activeItems, drawFrame, loadFonts, sourceTime, type Ctx, type Frame } from './render'
 
@@ -41,6 +43,8 @@ class Reader {
   async next() { const r = await this.it.next(); if (!r.done && r.value) { this.cur?.close(); this.cur = r.value } return this.cur }
   async close() { this.cur?.close(); this.cur = null; await this.it.return(undefined); this.input.dispose() }
 }
+/** Draws through fn and refuses a picture whose background should be gone and is not. The card may come back, so it tries twice. */
+function keyed(fn: () => void) { for (let i = 0; ; i++) { const n = missed(); fn(); if (missed() === n) return; if (i) throw new Error(tr('The graphics card is not available, so the background of a clip could not be removed. Reload the page, or turn on hardware acceleration in the browser settings, and try again', 'A placa de vídeo não está disponível, então o fundo de um clipe não pôde ser removido. Recarregue a página ou ative a aceleração de hardware nas configurações do navegador e tente de novo')) } }
 const videoClips = (p: Project, t: number) => activeItems(p, t).flatMap(i => [{ clip: i.clip, lt: i.lt }, ...(i.prev ? [i.prev] : [])])
 
 export interface StillOptions { width?: number; type?: 'image/png' | 'image/jpeg' | 'image/webp'; quality?: number; transparent?: boolean }
@@ -54,7 +58,7 @@ async function paintStill(p: Project, t: number, w: number, h: number, transpare
       if (c.type === 'video') { const r = await Reader.open(c.asset, [sourceTime(c, lt, getAsset(c.asset)?.duration)]); readers.push(r); const s = await r.next(); if (s) { const f = sampleFrame(s), k = new OffscreenCanvas(f.w, f.h); k.getContext('2d')!.drawImage(f.img, 0, 0, f.w, f.h); frames.set(c.id, { img: k, w: f.w, h: f.h }) } }
     }
     ctx.scale(w / p.width, h / p.height)
-    drawFrame(ctx, p, t, c => frames.get(c.id) ?? null, { transparent })
+    keyed(() => drawFrame(ctx, p, t, c => frames.get(c.id) ?? null, { transparent }))
   } finally { await Promise.all(readers.map(r => r.close())) }
   return cv
 }
@@ -72,7 +76,7 @@ class Mixer {
   private duck: Point[]
   constructor(p: Project) {
     this.duck = duckOf(p)
-    this.clips = p.tracks.filter(t => !t.muted).flatMap(t => t.clips).filter(c => (c.type === 'audio' || c.type === 'video') && c.volume > 0 && getAsset(c.asset)?.audio)
+    this.clips = p.tracks.filter(t => !t.muted).flatMap(t => t.clips).filter(c => (c.type === 'audio' || c.type === 'video') && c.volume > 0 && !c.freeze && getAsset(c.asset)?.audio)
   }
   private sink(ref: string) {
     let s = this.sinks.get(ref)
@@ -193,7 +197,7 @@ export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?
         }
       }
       ctx.setTransform(W / p.width, 0, 0, H / p.height, 0, 0)
-      drawFrame(ctx, p, t, c => { const s = samples.get(c.id), b = stills.get(c.id); return s ? sampleFrame(s) : b ? { img: b, w: b.width, h: b.height } : null })
+      keyed(() => drawFrame(ctx, p, t, c => { const s = samples.get(c.id), b = stills.get(c.id); return s ? sampleFrame(s) : b ? { img: b, w: b.width, h: b.height } : null }))
       await video.add(i / fps, 1 / fps)
       for (const [id, r] of readers) if (plan.get(id)!.last <= i) { await r.close(); readers.delete(id) }
       onProgress?.((i + 1) / frames, { frame: i + 1, frames })

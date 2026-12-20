@@ -9,6 +9,7 @@ export const TRANSITIONS = ['none', 'fade', 'slide', 'push', 'wipe', 'diamond', 
 export const FONTS = ['Teko', 'Orbitron', 'Saira', 'Impact', 'Arial'] as const
 export const SHAPES = ['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line'] as const
 export const BLENDS = ['source-over', 'screen', 'lighter', 'multiply', 'overlay', 'soft-light', 'color-dodge'] as const
+export const MASKS = ['circle', 'rect', 'slant', 'notch', 'diamond', 'hex'] as const
 export interface Anim { type: (typeof ANIMS)[number]; dur: number }
 export interface Transition { type: (typeof TRANSITIONS)[number]; dur: number }
 
@@ -21,6 +22,11 @@ export interface TextStyle {
 }
 export interface ShapeStyle { kind: (typeof SHAPES)[number]; fill: string; fill2: string; stroke: string; strokeWidth: number }
 
+/** Makes one colour of the picture transparent, such as a green screen. The amounts go from 0 to 1. */
+export interface Chroma { color: string; tolerance: number; softness: number; spill: number }
+/** The part of the box that is shown. The centre and the size are fractions of the box, the feather is in canvas pixels. */
+export interface Mask { kind: (typeof MASKS)[number]; x: number; y: number; w: number; h: number; radius: number; feather: number }
+
 export interface Clip {
   id: string; type: ClipType; name: string
   /** Position on the timeline, seconds. */
@@ -29,6 +35,8 @@ export interface Clip {
   asset?: string
   /** Where playback starts inside the source, seconds. */
   in: number; speed: number; loop: boolean
+  /** A still: the whole clip shows the frame at `in`, in silence. */
+  freeze?: boolean
   /** Centre of the box in canvas pixels, and its size before scale. */
   x: number; y: number; w: number; h: number; scale: number; rotation: number; opacity: number
   fit: 'cover' | 'contain' | 'fill'
@@ -36,6 +44,7 @@ export interface Clip {
   panX: number; panY: number
   flipH: boolean; radius: number; blend: (typeof BLENDS)[number]; filters: Filters
   border: string; borderWidth: number; glow: string; glowSize: number
+  chroma?: Chroma; mask?: Mask
   animIn: Anim; animOut: Anim
   /** Plays over the cut with the clip right before it on the same track. */
   transition: Transition

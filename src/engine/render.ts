@@ -1,7 +1,9 @@
 // The compositor. Preview, stills and export all draw through drawFrame, so they always match.
-import { EASES, clipEnd, valueAt } from '../model/ops'
+import { EASES, clipEnd, pace, valueAt } from '../model/ops'
 import type { Anim, Clip, Project, ShapeStyle, TextStyle } from '../model/types'
+import { keyFrame } from './chroma'
 import { filterFrame } from './filters'
+import { cutOut, maskPath, type Cut } from './mask'
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export interface Frame { img: CanvasImageSource; w: number; h: number }
@@ -36,7 +38,7 @@ export function activeItems(p: Project, t: number): Item[] {
 }
 /** Source time for a local clip time. Loops or holds the last frame when the source is shorter than the clip. */
 export function sourceTime(c: Clip, lt: number, srcDur?: number) {
-  const s = c.in + Math.max(0, lt) * c.speed
+  const s = c.in + Math.max(0, lt) * pace(c)
   if (!srcDur) return s
   if (c.loop) return s % srcDur
   return Math.min(s, Math.max(0, srcDur - 0.04))
@@ -134,6 +136,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   const s = valueAt(c, 'scale', lt) * m.s
   ctx.scale(s * (c.flipH ? -1 : 1), s)
   if (m.wipe < 1) { const k = c.h * 0.3, x = -c.w / 2 - k + (c.w + 2 * k) * m.wipe; ctx.beginPath(); ctx.moveTo(-c.w, -H); ctx.lineTo(x + k, -H); ctx.lineTo(x - k, H); ctx.lineTo(-c.w, H); ctx.clip() }
+  if (frame && c.chroma) frame = keyFrame(frame, c.chroma)
   const f = c.filters, blur = (f.blur + m.blur) * scaleOf(ctx), parts: string[] = []
   if (f.brightness !== 1) parts.push(`brightness(${f.brightness})`)
   if (f.contrast !== 1) parts.push(`contrast(${f.contrast})`)
@@ -145,8 +148,14 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
     const kx = c.w / frame.w, ky = c.h / frame.h, full = frame.w * (c.fit === 'cover' ? Math.max(kx, ky) : c.fit === 'contain' ? Math.min(kx, ky) : kx) * scaleOf(ctx)
     frame = filterFrame(frame, f, blur * Math.min(1, frame.w / full), full)
   }
+  let cut: Cut | undefined
+  if (frame && c.mask) { // the filters belong to the picture, not to its outline
+    const pic = frame; cut = cutOut(c, c.mask, scaleOf(ctx), parts.length && 'filter' in ctx ? parts.join(' ') : '', x => drawMedia(x, { ...c, glow: '', border: '' }, pic), shapePath)
+    if ('filter' in ctx) ctx.filter = 'none'
+  }
   const body = () => {
-    if (c.type === 'text') drawText(ctx, c)
+    if (cut) drawCut(ctx, c, cut)
+    else if (c.type === 'text') drawText(ctx, c)
     else if (c.type === 'shape') drawShape(ctx, c)
     else if (frame) drawMedia(ctx, c, frame)
   }
@@ -175,16 +184,30 @@ function drawShape(ctx: Ctx, c: Clip) {
   if ((s.stroke && s.strokeWidth) || line) { ctx.strokeStyle = s.stroke || s.fill; ctx.lineWidth = line ? s.strokeWidth || c.h : s.strokeWidth; ctx.lineJoin = 'miter'; ctx.stroke() }
 }
 
-function drawMedia(ctx: Ctx, c: Clip, f: Frame) {
+/** A picture with a mask. Its glow and its border follow the mask. */
+function drawCut(ctx: Ctx, c: Clip, cut: Cut) {
+  ctx.save()
+  if (c.glow && c.glowSize) { ctx.shadowColor = c.glow; ctx.shadowBlur = c.glowSize * scaleOf(ctx) }
+  ctx.drawImage(cut.img, 0, 0, cut.w, cut.h, -c.w / 2, -c.h / 2, c.w, c.h)
+  ctx.restore()
+  if (c.border && c.borderWidth) { maskPath(ctx, c.mask!, c.w, c.h, shapePath); ctx.strokeStyle = c.border; ctx.lineWidth = c.borderWidth; ctx.lineJoin = 'miter'; ctx.stroke() }
+}
+
+/** Which part of the source goes where in the clip's own box, whose middle is at 0, 0. */
+export function fitRects(c: Clip, f: Pick<Frame, 'w' | 'h'>) {
   const { w, h } = c, x = -w / 2, y = -h / 2
   let sx = 0, sy = 0, sw = f.w, sh = f.h, dx = x, dy = y, dw = w, dh = h
   if (c.fit === 'cover') { const k = Math.max(w / f.w, h / f.h); sw = w / k; sh = h / k; sx = (f.w - sw) * c.panX; sy = (f.h - sh) * c.panY }
   else if (c.fit === 'contain') { const k = Math.min(w / f.w, h / f.h); dw = f.w * k; dh = f.h * k; dx = -dw / 2; dy = -dh / 2 }
+  return { sx, sy, sw, sh, dx, dy, dw, dh }
+}
+function drawMedia(ctx: Ctx, c: Clip, f: Frame) {
+  const { sx, sy, sw, sh, dx, dy, dw, dh } = fitRects(c, f)
   const round = () => { ctx.beginPath(); ctx.roundRect(dx, dy, dw, dh, Math.min(c.radius, dw / 2, dh / 2)) }
   ctx.save()
   if (c.glow && c.glowSize) {
     ctx.shadowColor = c.glow; ctx.shadowBlur = c.glowSize * scaleOf(ctx)
-    if (c.radius) { round(); ctx.fillStyle = c.glow; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent' }
+    if (c.radius && !c.chroma) { round(); ctx.fillStyle = c.glow; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent' }
   }
   if (c.radius) { round(); ctx.clip() }
   ctx.drawImage(f.img, sx, sy, sw, sh, dx, dy, dw, dh)

@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { player } from '../engine/player'
 import { tr } from '../i18n'
-import { addTrack, clamp, clipEnd, dropClip, findClip, fmtTime, moveClips, projectDuration, trimClip } from '../model/ops'
+import { addTrack, clamp, clipEnd, dropClip, findClip, fmtTime, moveClips, pace, projectDuration, trimClip } from '../model/ops'
 import type { Clip, Project, Track } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { getAsset } from '../store/library'
@@ -159,7 +159,7 @@ function Ruler({ head, zoom, from, to }: { head: number; zoom: number; from: num
 }
 
 const ClipView = memo(function ClipView({ c, zoom, on, grab, trim, locked, trims }: { trims: boolean; c: Clip; zoom: number; on: boolean; locked: boolean; grab: (e: React.PointerEvent) => void; trim: (e: React.PointerEvent, edge: 'start' | 'end') => void }) {
-  const a = getAsset(c.asset), w = Math.max(3, c.duration * zoom), from = a?.duration ? c.in / a.duration : 0, to = a?.duration ? (c.in + c.duration * c.speed) / a.duration : 1
+  const a = getAsset(c.asset), w = Math.max(3, c.duration * zoom), from = a?.duration ? c.in / a.duration : 0, to = a?.duration ? (c.in + c.duration * pace(c)) / a.duration : 1
   const name = c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name, missing = c.asset && !a
   const tile = 46 * ((a?.w ?? 16) / (a?.h ?? 9)), n = a?.strip ? Math.min(60, Math.ceil(w / tile)) : 0
   const keys = on ? [...new Set(Object.values(c.keys).flat().map(k => Math.round(k.t * 100) / 100))].filter(t => t >= 0 && t <= c.duration) : []
