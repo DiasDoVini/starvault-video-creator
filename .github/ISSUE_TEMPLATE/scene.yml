@@ -1,0 +1,37 @@
+name: Send a scene to the gallery
+description: Share a scene you made with everyone who uses the editor
+title: "Scene: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Do not write personal information in it.
+        In the editor, open your scene, choose **Share**, then **Save the file and open the form**. The file ends in `.starscene.gz`.
+  - type: textarea
+    id: file
+    attributes:
+      label: The file
+      description: Drag the .starscene.gz file here and wait until its link appears.
+    validations:
+      required: true
+  - type: input
+    id: author
+    attributes:
+      label: Name to show as the author
+      description: The name already written in the scene, such as your channel.
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: What is it good for?
+      description: One or two sentences. English or Portuguese.
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Before you send it
+      options:
+        - label: I made this scene, and I may share every picture in it.
+          required: true
+        - label: Anyone may use it and change it in their videos and images.
+          required: true

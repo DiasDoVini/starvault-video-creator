@@ -11,6 +11,7 @@ import { isLogo, sceneBrand, useBrand } from '../store/brand'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { SlotsBar } from './Slots'
+import { MyScenes, isSceneName, openFile } from './MyScenes'
 import { SceneTools } from './Videos'
 import { startDrawing } from './Route'
 import { openBoard } from './Tactics'
@@ -53,6 +54,7 @@ export function addTemplate(id: string, at?: number, params: Record<string, stri
 }
 export async function importFiles(files: Iterable<File>, at?: Where) {
   for (const f of files) {
+    if (isSceneName(f.name)) { await openFile(f); continue }
     if (/\.srt$/i.test(f.name)) { await importSrt(f); continue }
     if (!mediaType(f)) { toast(tr(`${f.name}: use a video, image, sound or .srt file`, `${f.name}: use um vídeo, imagem, som ou arquivo .srt`), { bad: true }); continue }
     try { toast(tr(`Importing ${f.name}`, `Importando ${f.name}`)); const a = await importMedia(f, f.name); if (at) addAsset(a, at) } catch (e) { oops(new Error(`${f.name}: ${(e as Error).message}`)) }
@@ -140,6 +142,7 @@ export function Library() {
       <div className="lib-scroll">
         {!query && project && ['scenes', 'clips', 'mine'].includes(tab) && <SlotsBar p={project} />}
         {!query && tab === 'scenes' && <SceneTools still={still} />}
+        {!query && tab === 'scenes' && <MyScenes tall={tall} />}
         {!query && tab === 'scenes' && <button type="button" className="board-card" onClick={() => openBoard()}><img src={kit.find(a => a.id === 'map-top')?.thumb} alt="" /><span><strong>{tr('Tactical board', 'Prancheta tática')}</strong><small>{tr('Explain a play on the map, step by step', 'Explique uma jogada no mapa, etapa por etapa')}</small></span></button>}
         {!query && tab === 'scenes' && <ul className={`scene-list ${tall ? 'tall' : ''}`}>{scenes.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => addTemplate(t.id)}><TemplateThumb id={t.id} tall={tall} /><strong>{nameOf(t)}</strong></button></li>)}</ul>}
         {!query && tab === 'text' && <><div className="text-list">{TEXTS.map(t => <button type="button" key={t.en} onClick={() => addText({ ...t.style, text: tr(t.en, t.pt) })}><TextSample style={t.style} text={tr(t.en, t.pt)} /></button>)}</div>

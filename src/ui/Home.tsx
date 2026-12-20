@@ -13,6 +13,7 @@ import { letGo } from '../store/offline'
 import { OfflineDialog, Safety } from './Backup'
 import { BrandDialog } from './Brand'
 import { TemplateThumb, addTemplate } from './Library'
+import { MyScenes, isSceneName, openFile as openSceneFile } from './MyScenes'
 import { CopyDialog } from './Variants'
 import { ReadyVideos } from './Videos'
 import { Dialog, Icon, Menu, SlotFrame, oops, toast } from './bits'
@@ -40,11 +41,11 @@ const LINKS: { icon: string; en: string; pt: string; about: string; aboutPt: str
   { icon: 'camera', en: 'PC Spectator app', pt: 'App PC Spectator', about: 'Watch matches and replays on your PC with a free camera. On Steam.', aboutPt: 'Assista a partidas e replays no PC com câmera livre. Na Steam.', url: 'https://store.steampowered.com/app/4112090/STARVAULT_PC_Spectator/' },
 ]
 
-export function Header({ here }: { here: 'home' | 'agents' }) {
+export function Header({ here }: { here: 'home' | 'agents' | 'gallery' }) {
   const { lang } = useLang(), on = useLink(s => s.state === 'on')
   return <header className="site-head">
     <a className="brand" href="#/"><img src={`${KIT}img/logo-starvault.webp`} alt="STARVAULT" width="168" height="24" /><span>Video Creator</span></a>
-    <nav><a href="#/" aria-current={here === 'home' ? 'page' : undefined}>{tr('Projects', 'Projetos')}</a><a href="#/agents" aria-current={here === 'agents' ? 'page' : undefined}>{tr('For agents', 'Para agentes')}{on && <i className="dot" title={tr('Connected', 'Conectado')} />}</a><a href="#/creators">{tr('Creators', 'Criadores')}</a>
+    <nav><a href="#/" aria-current={here === 'home' ? 'page' : undefined}>{tr('Projects', 'Projetos')}</a><a href="#/agents" aria-current={here === 'agents' ? 'page' : undefined}>{tr('For agents', 'Para agentes')}{on && <i className="dot" title={tr('Connected', 'Conectado')} />}</a><a href="#/gallery" data-more aria-current={here === 'gallery' ? 'page' : undefined}>{tr('Gallery', 'Galeria')}</a><a href="#/creators">{tr('Creators', 'Criadores')}</a>
       <button type="button" className="lang" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} lang={lang === 'pt' ? 'en' : 'pt'} aria-label={lang === 'pt' ? 'English' : 'Português'}><span data-wide>{lang === 'pt' ? 'English' : 'Português'}</span><span data-narrow>{lang === 'pt' ? 'EN' : 'PT'}</span></button></nav>
   </header>
 }
@@ -59,7 +60,7 @@ export function Home({ at }: { at?: string }) {
   const loaded = !!rows
   useEffect(() => { if (!loaded) return; if (at === 'creators') document.getElementById('creators')?.scrollIntoView(); else scrollTo(0, 0) }, [at, loaded])
 
-  const openFile = async (f?: File) => { if (!f) return; try { const r = await restore([f]), p = r.added[0]; if (r.failed.length) throw new Error(r.failed[0]); toast(p ? tr('Project added', 'Projeto adicionado') : tr('It is already here', 'Ele já está aqui')); if (r.added.length === 1) go(`#/edit/${p.id}`); else await refresh() } catch (e) { oops(new Error(tr('That file is not a Starvault project: ', 'Este arquivo não é um projeto Starvault: ') + (e as Error).message)) } }
+  const openFile = async (f?: File) => { if (!f) return; if (isSceneName(f.name)) { void openSceneFile(f); return } try { const r = await restore([f]), p = r.added[0]; if (r.failed.length) throw new Error(r.failed[0]); toast(p ? tr('Project added', 'Projeto adicionado') : r.scenes ? tr('Scenes added', 'Cenas adicionadas') : tr('It is already here', 'Ele já está aqui')); if (r.added.length === 1) go(`#/edit/${p.id}`); else await refresh() } catch (e) { oops(new Error(tr('That file is not a Starvault project: ', 'Este arquivo não é um projeto Starvault: ') + (e as Error).message)) } }
   const remove = async (p: Project) => {
     await db.deleteProject(p.id); setGone(null); void letGo(p.id).catch(() => {})
     const still = new Set((await db.projects()).flatMap(r => usedMedia(r.project)))
@@ -89,6 +90,7 @@ export function Home({ at }: { at?: string }) {
       <ReadyVideos />
 
       <section className="block"><div className="block-head"><h2>{tr('Start from a scene', 'Comece por uma cena')}</h2><button type="button" className="btn" onClick={() => setBrand(true)}><Icon name="badge" size={17} />{tr('Channel brand', 'Marca do canal')}</button></div>
+        <MyScenes home />
         <ul className="scene-grid">{TEMPLATES.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => setPickFor(t)}><TemplateThumb id={t.id} /><strong>{nameOf(t)}</strong><small>{tr(t.about, t.aboutPt)}</small></button></li>)}</ul>
       </section>
 

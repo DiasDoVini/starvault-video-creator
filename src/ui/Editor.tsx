@@ -13,6 +13,7 @@ import { BrandDialog } from './Brand'
 import { ExportDialog } from './ExportDialog'
 import { Publish } from './Publish'
 import { Inspector } from './Inspector'
+import { openScene } from './MyScenes'
 import { Library, addAsset, importFiles } from './Library'
 import { SlotHost, dropOnSlot } from './Slots'
 import { Stage } from './Stage'
@@ -98,7 +99,7 @@ function TopBar({ p, onExport, onPublish }: { p: Project; onExport: () => void; 
     <span className="spacer" />
     {link.state === 'on' && <a href="#/agents" className={`agent-chip ${link.busy ? 'busy' : ''}`}><Icon name="agent" size={16} />{link.busy ? link.busy.replace(/_/g, ' ') : tr('Agent connected', 'Agente conectado')}</a>}
     <IconButton icon="undo" label={tr('Undo (Ctrl+Z)', 'Desfazer (Ctrl+Z)')} disabled={!past} onClick={undo} /><IconButton icon="redo" label={tr('Redo (Ctrl+Y)', 'Refazer (Ctrl+Y)')} disabled={!future} onClick={redo} />
-    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } }, { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) }, { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') }, { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') }, { label: tr('Channel brand', 'Marca do canal'), run: () => setBrand(true) }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
+    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } }, { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) }, { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') }, { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') }, { label: tr('Save as my scene', 'Salvar como minha cena'), run: () => openScene({ at: 'save', ids: useEditor.getState().selection }) }, { label: tr('Channel brand', 'Marca do canal'), run: () => setBrand(true) }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
     <button type="button" className="btn primary" onClick={onExport}>{tr('Export', 'Exportar')}</button>
     {copies && <CopyDialog kind={copies} project={p} onClose={() => setCopies('')} />}
     {offline && <OfflineDialog project={p} onClose={() => setOffline(false)} />}

@@ -296,7 +296,7 @@ export function patchClip(c: Clip, raw: unknown): Clip {
       n.mask = { kind: one(q.kind, MASKS, d.kind), x: num(q.x, d.x, 0, 1), y: num(q.y, d.y, 0, 1), w: num(q.w, d.w, 0.05, 2), h: num(q.h, d.h, 0.05, 2), radius: num(q.radius, d.radius, 0, 1), feather: num(q.feather, d.feather, 0, 500) }
     }
   }
-  const t = obj(p.tpl), tpl = typeof t.id === 'string' && Number.isInteger(t.i) ? { id: t.id.slice(0, 40), i: t.i as number, v: Object.fromEntries(Object.entries(obj(t.v)).filter(e => typeof e[1] === 'string').slice(0, 20).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 400)])) } : c.tpl
+  const t = obj(p.tpl), tpl = typeof t.id === 'string' && Number.isInteger(t.i) ? { id: t.id.slice(0, 40), i: t.i as number, v: Object.fromEntries(Object.entries(obj(t.v)).filter(e => typeof e[1] === 'string').slice(0, 60).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 400)])) } : c.tpl
   if (tpl) n.tpl = tpl
   const board = p.board === undefined ? c.board : readBoard(p.board)
   if (board) n.board = board

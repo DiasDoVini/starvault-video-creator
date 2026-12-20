@@ -1,0 +1,147 @@
+{
+ "version": 1,
+ "scenes": [
+  {
+   "id": "did-you-know",
+   "name": "Did you know?",
+   "namePt": "Você sabia?",
+   "author": "Starvault Video Creator",
+   "about": "One fact over a picture, for shorts",
+   "aboutPt": "Uma curiosidade sobre uma imagem, para shorts",
+   "tag": "caption",
+   "kind": "video",
+   "width": 1080,
+   "height": 1920,
+   "seconds": 5,
+   "asks": [
+    "text",
+    "image",
+    "color"
+   ],
+   "bytes": 2820,
+   "added": "2026-12-20"
+  },
+  {
+   "id": "hero-tip",
+   "name": "Hero tip",
+   "namePt": "Dica de herói",
+   "author": "Starvault Video Creator",
+   "about": "A short tip next to the hero it is about",
+   "aboutPt": "Uma dica curta ao lado do herói",
+   "tag": "hero",
+   "kind": "video",
+   "width": 1080,
+   "height": 1350,
+   "seconds": 5,
+   "asks": [
+    "hero",
+    "text",
+    "color"
+   ],
+   "bytes": 3203,
+   "added": "2026-12-20"
+  },
+  {
+   "id": "clip-of-the-day",
+   "name": "Clip of the day",
+   "namePt": "Clipe do dia",
+   "author": "Starvault Video Creator",
+   "about": "A frame for a play somebody sent you, with credit",
+   "aboutPt": "Uma moldura para a jogada que mandaram, com crédito",
+   "tag": "footage",
+   "kind": "video",
+   "width": 1920,
+   "height": 1080,
+   "seconds": 10,
+   "asks": [
+    "text",
+    "place",
+    "color"
+   ],
+   "bytes": 2733,
+   "added": "2026-12-20"
+  },
+  {
+   "id": "chapter-title",
+   "name": "Chapter title",
+   "namePt": "Título de capítulo",
+   "author": "Starvault Video Creator",
+   "about": "Splits a long video into numbered parts",
+   "aboutPt": "Divide um vídeo longo em partes numeradas",
+   "tag": "opening",
+   "kind": "video",
+   "width": 1920,
+   "height": 1080,
+   "seconds": 3.5,
+   "asks": [
+    "text",
+    "image",
+    "color"
+   ],
+   "bytes": 2790,
+   "added": "2026-12-20"
+  },
+  {
+   "id": "three-step-combo",
+   "name": "Three-step combo",
+   "namePt": "Combo em três passos",
+   "author": "Starvault Video Creator",
+   "about": "Three skills of a hero in the order you use them",
+   "aboutPt": "Três habilidades de um herói na ordem de uso",
+   "tag": "hero",
+   "kind": "video",
+   "width": 1920,
+   "height": 1080,
+   "seconds": 5.5,
+   "asks": [
+    "hero",
+    "skill",
+    "text",
+    "color"
+   ],
+   "bytes": 6047,
+   "added": "2026-12-20"
+  },
+  {
+   "id": "which-item",
+   "name": "Which item?",
+   "namePt": "Qual item?",
+   "author": "Starvault Video Creator",
+   "about": "Two items side by side, to ask your viewers",
+   "aboutPt": "Dois itens lado a lado, para perguntar ao público",
+   "tag": "item",
+   "kind": "video",
+   "width": 1080,
+   "height": 1920,
+   "seconds": 5,
+   "asks": [
+    "item",
+    "text",
+    "color"
+   ],
+   "bytes": 4230,
+   "added": "2026-12-20"
+  },
+  {
+   "id": "question-thumbnail",
+   "name": "Question thumbnail",
+   "namePt": "Thumbnail com pergunta",
+   "author": "Starvault Video Creator",
+   "about": "A question in two lines next to a hero",
+   "aboutPt": "Uma pergunta em duas linhas ao lado de um herói",
+   "tag": "cover",
+   "kind": "image",
+   "width": 1280,
+   "height": 720,
+   "seconds": 0,
+   "asks": [
+    "hero",
+    "text",
+    "image",
+    "color"
+   ],
+   "bytes": 2559,
+   "added": "2026-12-20"
+  }
+ ]
+}

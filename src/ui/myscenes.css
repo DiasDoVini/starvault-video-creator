@@ -1,0 +1,30 @@
+/* Scenes people make, and the gallery */
+.my-tools { display: flex; flex-wrap: wrap; gap: 8px } .my-lib .my-tools { display: grid; gap: 6px; margin-bottom: 14px } .my-lib .my-tools .btn { justify-content: flex-start } .my-lib .scene-list { margin-bottom: 18px }
+.my-home { display: grid; gap: 14px; margin-bottom: 26px } .my-home h3 { font-size: 24px } .my-lib h3 + .scene-list { margin-top: 8px }
+.scene.mine .tpl-thumb img, .gallery-shot img { object-fit: contain } .scene.mine .tpl-thumb { background: var(--night) }
+.scene.mine strong { overflow-wrap: anywhere }
+
+.dialog .scene-form-2, .scene-form-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 22px; align-items: start; justify-items: stretch }
+.dialog .scene-form-2 > footer, .scene-form-2 > footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; position: sticky; bottom: 0; z-index: 2; margin: 0; padding-block: 10px; background: var(--panel) }
+.scene-side { position: sticky; top: 0; display: grid; gap: 10px; min-width: 0; justify-items: start } .scene-side p { overflow-wrap: anywhere } .scene-side b { color: var(--text) }
+.scene-shot { display: grid; place-items: center; width: min(100%, calc(52dvh * var(--r))); background: var(--night); border: 1px solid var(--line); overflow: hidden } .scene-shot img { display: block; width: 100%; height: 100%; object-fit: contain }
+.scene-fields { display: grid; gap: 12px; min-width: 0 } .scene-fields .field > span:first-child { overflow-wrap: anywhere }
+.scene-asks { display: grid; gap: 8px; min-width: 0; border: 0; padding: 0; margin: 6px 0 0 } .scene-asks legend { padding: 0; font-weight: 600 }
+.scene-asks li { display: grid; grid-template-columns: 22px 18px minmax(0, 1fr) minmax(40px, 34%); align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line) } .scene-asks li.off > :not([type=checkbox]) { opacity: .5 }
+.scene-asks [type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--violet) } .scene-asks small { color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .scene-asks li img { width: 48px; height: 32px; object-fit: contain } .scene-asks .swatch { width: 32px; height: 22px; border: 1px solid var(--line2) } .scene-asks .icon { color: var(--lilac) }
+.scene-pic > div { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; align-items: center } .scene-pic .pic { display: grid; place-items: center; height: 38px; background: var(--raise); overflow: hidden } .scene-pic img { width: 100%; height: 100%; object-fit: cover }
+
+.share-ways { display: grid; gap: 18px } .share-ways section { display: grid; gap: 10px; justify-items: start } .share-ways section + section { padding-top: 16px; border-top: 1px solid var(--line) } .share-ways h3 { display: flex; align-items: center; gap: 8px; font-size: 24px } .share-ways h3 .icon { color: var(--gold) } .share-ways p { max-width: 60ch } .share-ways .field { width: 100% } .share-ways .btn { white-space: normal }
+
+.gallery { display: grid; gap: 16px } .gallery-intro { max-width: 70ch; margin-bottom: 18px } .gallery .search { margin: 0; max-width: 420px } .gallery .chips { padding: 0; flex-wrap: wrap; overflow: visible } .gallery-find { display: grid; gap: 10px } .gallery .chips button { padding: 5px 12px; font-size: 14px }
+.block-head h1, .scene-page h1 { font-size: clamp(34px, 5vw, 52px); font-weight: 650; line-height: .95; overflow-wrap: anywhere }
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px 18px } .dialog .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) }
+.gallery-shot { position: relative; display: block; aspect-ratio: 16/10; background: var(--night); border: 1px solid var(--line) } .gallery-shot img { display: block; width: 100%; height: 100% } .scene:hover .gallery-shot { border-color: var(--violet-hi) } .gallery-shot b { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; background: #0b0718d9; font: 500 11px var(--code) }
+.gallery .by { color: var(--lilac) } .gallery .scene[aria-busy=true] { opacity: .6 }
+.scene-page { display: grid; gap: 18px; justify-items: start; max-width: 1100px } .scene-page .scene-form-2 { width: 100% } .scene-page .scene-form-2 > footer { background: var(--void) }
+@media (pointer: coarse) { .gallery .chips button { padding-block: 10px } }
+@media (max-width: 540px) { .site-head nav a[data-more] { display: none } }
+@media (max-width: 720px) {
+  .dialog .scene-form-2, .scene-form-2 { grid-template-columns: minmax(0, 1fr) } .scene-side { position: static } .scene-shot { width: min(100%, calc(38dvh * var(--r))); justify-self: center }
+  .scene-pic > div { grid-template-columns: 46px minmax(0, 1fr) } .scene-pic .btn { grid-column: 1 / -1 } .gallery-grid, .dialog .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 18px 12px } .my-home .my-tools .btn { flex: 1 1 auto } .scene-form-2 > footer .btn { flex: 1 1 auto }
+}
