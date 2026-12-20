@@ -6,7 +6,10 @@ import {
 import { readBrand } from './model/brand'
 import { addMark, highlightCut, highlightRanges, mainTrack, otherTracks } from './model/marks'
 import { chapterProblems, checkPost, draftPost, setPost } from './model/publish'
+import { buildParams, shownItems, versusParams } from './model/calculator'
+import { emptySlots, fillSlot, slotsOf } from './model/slots'
 import { TEMPLATES, applyTemplate } from './model/templates'
+import { VIDEOS } from './model/videos'
 import { FORMATS } from './model/types'
 import type { Asset, Clip, ClipType, Ease, KeyProp, Post, Project } from './model/types'
 import { makeFormats, makeLanguage, sourceProject } from './store/copies'
@@ -14,6 +17,7 @@ import { brandProject, saveBrand, sceneBrand, useBrand } from './store/brand'
 import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
 import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
+import { addVideo, calculatorBuilds, makeVideo } from './store/videos'
 
 type P = Record<string, any>
 /** A command may return a file. The caller decides whether to download it or send it to the agent. */
@@ -30,9 +34,12 @@ export function compactClip(c: Clip, p: Project) {
   }
   return round(out) as P
 }
+/** The places of a ready-made video that wait for the person's footage. */
+const places = (p: Project) => slotsOf(p).map(c => round({ id: c.id, what: c.slot, start: c.start, duration: c.duration, now: c.asset ? `official clip ${c.asset}` : 'empty' }))
 const describe = (p: Project) => ({
   id: p.id, name: p.name, kind: p.kind, width: p.width, height: p.height, fps: p.fps, background: p.background, duration: round(projectDuration(p)),
   ...(p.marks?.length && { marks: round(p.marks.map(m => m.t)) }), ...(p.duck !== undefined && { ducking: p.duck }),
+  ...(slotsOf(p).length && { footagePlaces: places(p) }),
   tracks: p.tracks.map((t, i) => ({ id: t.id, name: t.name, kind: t.kind, layer: i, ...(t.muted && { muted: true }), ...(t.hidden && { hidden: true }), ...(t.locked && { locked: true }), clips: t.clips.map(c => compactClip(c, p)) })),
 })
 const brief = (a: Asset) => ({ asset: refOf(a), type: a.type, category: a.cat, name: a.name, ...(a.heroes.length && { heroes: a.heroes }), ...(a.w && { w: a.w, h: a.h }), ...(a.duration && { duration: a.duration }), ...(a.alpha && { transparent: true }), ...(a.type === 'video' && { hasAudio: !!a.audio }), ...(a.item && { item: { type: a.item.kind, price: a.item.price, maxStack: a.item.stack, description: a.item.text } }) })
@@ -70,6 +77,7 @@ function updateClip(p: Project, q: P) {
   const want = next.start, at = f.clip.start
   Object.assign(f.clip, next, { start: at })
   if (!next.voice) delete f.clip.voice
+  if (!next.slot) delete f.clip.slot
   if (moved && !moveClips(p, [f.clip.id], want - at, q.track)) throw new Error(`Clip ${q.id} does not fit there: it would overlap`)
   return f.clip.id
 }
@@ -99,6 +107,13 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
   remove_track: (p, q) => { const i = p.tracks.findIndex(t => t.id === q.id); if (i < 0) throw new Error(`No track with id "${q.id}"`); p.tracks.splice(i, 1); if (!p.tracks.length) p.tracks.push(newTrack('visual', 'V1')); return true },
   apply_template: (p, q) => { const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, { ...(q.brand !== false && sceneBrand(String(q.template))), ...q.params }, q.duration) },
   apply_brand: p => brandProject(p).length,
+  fill_slot: (p, q) => {
+    const { clip } = need(p, q.id), a = getAsset(q.asset)
+    if (!clip.slot) throw new Error(`Clip ${q.id} is not a place for footage. get_project lists them in footagePlaces`)
+    if (!a || a.type === 'audio') throw new Error(`"${q.asset}" is not a video or an image. Use import_media or search_assets first`)
+    if (!fillSlot(p, clip.id, { ref: refOf(a), type: a.type, name: a.name, duration: a.duration }, num(q.from ?? 0, 'from'))) throw new Error('That layer is locked')
+    return clip.id
+  },
   set_project: (p, q) => {
     if (q.name) p.name = String(q.name).slice(0, 120)
     if (isColor(q.background) && q.background) p.background = q.background
@@ -140,6 +155,32 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   status: () => { const s = useEditor.getState(); return { app: 'Starvault Video Creator', project: s.project && { id: s.project.id, name: s.project.name, kind: s.project.kind, duration: round(projectDuration(s.project)) }, playhead: round(usePlayback.getState().t), selection: s.selection, saved: s.save, kitAssets: useLibrary.getState().kit.length, importedMedia: useLibrary.getState().user.length } },
   list_formats: () => FORMATS.map(({ id, name, w, h, kind, use }) => ({ id, name, width: w, height: h, kind, use })),
   list_templates: () => TEMPLATES.map(t => ({ id: t.id, name: t.name, about: t.about, for: t.for, duration: t.dur, params: t.params.map(p => ({ key: p.key, what: p.name, type: p.type, default: p.def, ...(p.options && { options: p.options.map(o => o[0]) }) })) })),
+  list_videos: () => VIDEOS.map(v => ({ id: v.id, name: v.name, about: v.about, startsWith: v.samples ? 'official clips' : 'empty places', values: v.fields.map(f => ({ key: f.key, what: f.name, type: f.type, default: f.def, ...(f.opt && { optional: true }), ...(f.type === 'subject' && { write: 'hero:<id> or item:<id>' }), ...(f.options && { options: f.options.map(o => o[0]) }) })) })),
+  make_video: async q => {
+    const o = { values: q.values ?? {}, lang: q.lang === 'pt' ? 'pt' as const : 'en' as const, samples: typeof q.samples === 'boolean' ? q.samples : undefined, music: q.music !== false }
+    if (q.into === 'open') {
+      current()
+      const { ids, start } = addVideo(String(q.video), o, q.at === undefined ? undefined : num(q.at, 'at')), p = current()
+      return { added: ids.length, start: round(start), duration: round(projectDuration(p)), emptyPlaces: emptySlots(p).length, footagePlaces: places(p) }
+    }
+    const f = FORMATS.find(f => f.id === (q.format ?? 'landscape') && f.kind === 'video')
+    if (!f) throw new Error(`format must be one of ${FORMATS.filter(f => f.kind === 'video').map(f => f.id).join(', ')}`)
+    const p = await makeVideo(String(q.video), { width: f.w, height: f.h }, o, q.name ? String(q.name) : '')
+    await COMMANDS.open_project({ id: p.id }, {})
+    return { id: p.id, name: p.name, width: p.width, height: p.height, duration: round(projectDuration(p)), emptyPlaces: emptySlots(p).length, footagePlaces: places(p) }
+  },
+  calculator_builds: q => {
+    const list = calculatorBuilds(q.text ? String(q.text) : undefined)
+    return { builds: list.map(s => ({ id: s.id, kind: s.kind, name: s.name, ...(s.at && { saved: new Date(s.at).toISOString() }), builds: s.builds.map(b => ({ hero: b.hero || null, heroName: b.heroName, level: b.level, price: b.price, items: b.items.map(i => ({ id: i.id, name: i.name, copies: i.copies })), ...(b.missing.length && { notInTheKit: b.missing }) })) })), ...(!list.length && { note: 'The calculator saved nothing in this browser. The person can save a build there, or you can pass its JSON in text' }) }
+  },
+  add_calculator_build: q => {
+    const s = calculatorBuilds(q.text ? String(q.text) : undefined).find(x => x.id === q.id), b = s?.builds[q.side ?? 0]; current()
+    if (!s) throw new Error(`No saved build with id "${q.id}". Call calculator_builds`)
+    if (q.as === 'versus') { const v = versusParams(s); if (!v) throw new Error('Only a duel between two heroes of the kit can be a versus'); return COMMANDS.apply_template({ template: 'versus', start: q.start, params: v }, {}) }
+    if (!b?.items.length) throw new Error('That side has no items of the kit')
+    if (!b.hero && !q.hero) throw new Error('The calculator did not say which hero this is. Pass hero')
+    return { ...(COMMANDS.apply_template({ template: 'build', start: q.start, params: buildParams(b, q.title ? String(q.title) : s.name || 'My build', q.hero ?? b.hero) }, {}) as P), leftOut: [...b.missing, ...shownItems(b).left.map(i => i.name)] }
+  },
   list_heroes: () => useLibrary.getState().heroes.map(h => ({ ...h, assets: useLibrary.getState().kit.filter(a => a.heroes.includes(h.id)).length })),
   search_assets: q => {
     const { kit, user } = useLibrary.getState(), all = searchAssets([...user, ...kit], { query: q.query, type: q.type, cat: q.category, hero: q.hero }), from = q.offset ?? 0, n = clamp(q.limit ?? 30, 1, 100)

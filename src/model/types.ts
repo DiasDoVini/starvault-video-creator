@@ -44,6 +44,8 @@ export interface Clip {
   /** A narration: the other sounds go down while it has voice. */
   voice?: boolean
   text?: TextStyle; shape?: ShapeStyle
+  /** A place in a ready-made video kept for the person's footage, and what should go there. Without an asset it is still empty. */
+  slot?: string
   /** Clips that came from the same template. */
   group?: string
   /** Which template made this clip, which piece of it this is, and the choices it was made with. */

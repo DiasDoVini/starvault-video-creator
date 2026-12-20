@@ -7,6 +7,7 @@ import type { Project } from '../model/types'
 import { useEditor } from '../store/editor'
 import { Check, Dialog, Icon, Pick, Range, oops } from './bits'
 import { Publish, ThumbPreview } from './Publish'
+import { EmptyNote } from './Slots'
 import { useTouch } from './screen'
 
 const mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`)
@@ -57,6 +58,7 @@ function VideoExport({ p, onClose }: { p: Project; onClose: () => void }) {
     <footer><button type="button" className="btn" onClick={() => stop.current?.abort()}>{tr('Cancel export', 'Cancelar exportação')}</button></footer>
   </Dialog>
   return <Dialog title={title} onClose={onClose}>
+    <EmptyNote p={p} />
     <div className="pair"><Pick label={tr('Size', 'Tamanho')} value={String(height)} options={sizes.map(s => [String(s), `${s}p (${side(p.width, s)} × ${side(p.height, s)})`] as const)} onChange={v => setHeight(+v)} />
       <Pick label={tr('Frames per second', 'Quadros por segundo')} value={String(fps)} options={[...new Set([24, 30, 60, p.fps])].sort((a, b) => a - b).map(f => [String(f), String(f)] as const)} onChange={v => setFps(+v)} /></div>
     <div className="pair"><Pick label={tr('Quality', 'Qualidade')} value={quality} options={[['draft', tr('Draft, small file', 'Rascunho, arquivo menor')], ['standard', tr('Standard', 'Padrão')], ['high', tr('High, large file', 'Alta, arquivo maior')]]} onChange={setQuality} />

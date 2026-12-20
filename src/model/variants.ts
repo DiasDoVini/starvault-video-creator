@@ -170,6 +170,7 @@ export function toLanguage(p: Project, lib: TemplateLibrary, to: VideoLang): Tra
   for (const c of all(out)) {
     const a = c.asset ? named.get(c.asset) : undefined, next = c.text && dict.get(c.text.text.trim())
     if (a?.namePt && (c.name === a.name || c.name === a.namePt)) c.name = to === 'pt' ? a.namePt : a.name
+    if (c.slot && dict.has(c.slot)) { if (c.name === c.slot) c.name = dict.get(c.slot)!; c.slot = dict.get(c.slot) }
     if (c.text && next && next !== c.text.text) { if (c.name === c.text.text.slice(0, c.name.length)) c.name = next.slice(0, 40); c.text.text = next }
   }
   const title = new Map([...FORMATS, ...TEMPLATES].map(f => [to === 'pt' ? f.name : f.namePt, to === 'pt' ? f.namePt : f.name]))

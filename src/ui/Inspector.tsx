@@ -11,6 +11,7 @@ import { addText } from './Library'
 import { DuckRange } from './Record'
 import { duplicate, remove, shift, srcDur } from './act'
 import { Check, Color, Dialog, Icon, IconButton, Num, Pick, Range, Section } from './bits'
+import { SlotCard } from './Slots'
 
 type Opt<T extends string> = readonly (readonly [T, string])[]
 const L = {
@@ -107,6 +108,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
       {c.shape!.strokeWidth > 0 && <Color label={tr('Outline color', 'Cor do contorno')} value={c.shape!.stroke} none onChange={v => set(x => { x.shape!.stroke = v }, 'ss')} {...end} />}
     </Section>}
 
+    {one && c.slot && <SlotCard c={c} />}
     {visual && <Section title={tr('Position and size', 'Posição e tamanho')}>
       {one && c.asset && <><div className="row"><button type="button" className="btn small" onClick={() => setSwap(true)}>{c.type === 'video' ? tr('Swap video', 'Trocar vídeo') : tr('Swap image', 'Trocar imagem')}</button></div>{swap && <Swap c={c} onClose={() => setSwap(false)} />}</>}
       {all('video', 'image') && <div className="row"><button type="button" className="btn small" onClick={fill}>{tr('Fill the frame', 'Preencher a tela')}</button><button type="button" className="btn small" onClick={fitIn}>{tr('Fit inside', 'Caber inteiro')}</button><IconButton icon="flip" on={c.flipH} label={tr('Mirror', 'Espelhar')} onClick={() => set(x => { x.flipH = !c.flipH })} /></div>}
@@ -159,7 +161,7 @@ function Swap({ c, onClose }: { c: Clip; onClose: () => void }) {
   const { kit, user } = useLibrary(), now = getAsset(c.asset), list = [...user.filter(a => a.type === c.type), ...kit.filter(a => a.type === c.type && (a.cat === now?.cat || now?.cat === 'user'))]
   const put = (a: Asset) => {
     endMerge()
-    edit(d => { const x = findClip(d, c.id)!.clip, r = (a.w ?? 1) / (a.h ?? 1); x.asset = refOf(a); x.name = nameOf(a); if (x.fit === 'contain') { const k = Math.min(x.w / r, x.h); x.w = k * r; x.h = k } if (a.duration) { x.in = 0; if (!x.loop) x.duration = Math.min(x.duration, a.duration / x.speed) } })
+    edit(d => { const x = findClip(d, c.id)!.clip, r = (a.w ?? 1) / (a.h ?? 1); x.asset = refOf(a); x.name = nameOf(a); delete x.slot; if (x.fit === 'contain') { const k = Math.min(x.w / r, x.h); x.w = k * r; x.h = k } if (a.duration) { x.in = 0; if (!x.loop) x.duration = Math.min(x.duration, a.duration / x.speed) } })
     endMerge(); onClose()
   }
   return <Dialog title={tr('Swap for', 'Trocar por')} wide onClose={onClose}><ul className="assets swap">{list.map(a => <li key={refOf(a)} className="asset"><button type="button" onClick={() => put(a)} aria-current={refOf(a) === c.asset || undefined}><span className={`pic ${a.alpha ? 'clear' : ''}`}><img src={a.thumb ?? a.src} alt="" loading="lazy" /></span><span className="name">{nameOf(a)}</span></button></li>)}</ul></Dialog>
@@ -172,7 +174,7 @@ function SceneChoices({ list }: { list: Clip[] }) {
   const skills = kit.filter(a => a.cat === 'skill' && a.heroes.includes(was.v.hero))
   const put = (change: Record<string, string>) => { let ids: string[] = []; endMerge(); edit(d => { ids = updateScene(d, { assets: kit, heroes }, list[0].group!, change) }); endMerge(); select(ids) }
   const options = (type: string) => type === 'hero' ? heroes.map(h => [h.id, h.name] as const) : type === 'skill' ? skills.map((a, i) => [String(i + 1), nameOf(a).split(': ')[1] ?? nameOf(a)] as const) : kit.filter(a => a.item || (isItem(a) && Object.values(was.v).some(v => hadId(a, v)))).map(a => [a.id, nameOf(a)] as const).sort((x, y) => x[1].localeCompare(y[1]))
-  return <Section title={tr('In this scene', 'Nesta cena')}>{params.map(q => <Pick key={q.key} label={nameOf(q)} value={q.type === 'item' ? kit.find(a => hadId(a, was.v[q.key]))?.id ?? was.v[q.key] : was.v[q.key]} options={q.options?.map(o => [o[0], tr(o[1], o[2])] as const) ?? options(q.type)} onChange={v => put({ [q.key]: v, ...(q.type === 'hero' && tpl!.params.some(x => x.type === 'skill') ? { index: '1' } : {}) })} />)}</Section>
+  return <Section title={tr('In this scene', 'Nesta cena')}>{params.map(q => <Pick key={q.key} label={nameOf(q)} value={(q.type === 'item' ? kit.find(a => hadId(a, was.v[q.key]))?.id : was.v[q.key]) ?? was.v[q.key] ?? q.def} options={q.options?.map(o => [o[0], tr(o[1], o[2])] as const) ?? [...(q.opt ? [['', tr('None', 'Nenhum')] as const] : []), ...options(q.type)]} onChange={v => put({ [q.key]: v, ...(q.type === 'hero' && tpl!.params.some(x => x.type === 'skill') ? { index: '1' } : {}) })} />)}</Section>
 }
 
 /** All the words of a scene in one place, so a template can be filled in without hunting for each layer. */

@@ -12,6 +12,7 @@ import { KIT, deleteMedia, loadLibrary, packProject, unpackProject, usedMedia, u
 import { BrandDialog } from './Brand'
 import { TemplateThumb, addTemplate } from './Library'
 import { CopyDialog } from './Variants'
+import { ReadyVideos } from './Videos'
 import { Dialog, Icon, Menu, SlotFrame, oops, toast } from './bits'
 
 export const go = (hash: string) => { location.hash = hash }
@@ -84,6 +85,8 @@ export function Home({ at }: { at?: string }) {
         <ul className="projects">{rows?.map(r => <ProjectCard key={r.id} row={r} onChange={refresh} onDelete={() => setGone(r.project)} />)}</ul>
         <p className="hint">{tr('Projects and files you import stay in this browser and are not uploaded. Clearing the browser data erases them, so save a project file of anything important.', 'Projetos e arquivos importados ficam neste navegador e não são enviados a lugar nenhum. Limpar os dados do navegador apaga tudo, então salve um arquivo do que for importante.')}{space && ` ${tr('In use now', 'Em uso agora')}: ${space}.`}</p>
       </section>
+
+      <ReadyVideos />
 
       <section className="block"><div className="block-head"><h2>{tr('Start from a scene', 'Comece por uma cena')}</h2><button type="button" className="btn" onClick={() => setBrand(true)}><Icon name="badge" size={17} />{tr('Channel brand', 'Marca do canal')}</button></div>
         <ul className="scene-grid">{TEMPLATES.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => setPickFor(t)}><TemplateThumb id={t.id} /><strong>{nameOf(t)}</strong><small>{tr(t.about, t.aboutPt)}</small></button></li>)}</ul>

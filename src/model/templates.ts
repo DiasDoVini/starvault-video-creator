@@ -8,6 +8,8 @@ export interface Param {
   key: string; name: string; namePt: string; type: 'text' | 'hero' | 'item' | 'skill' | 'choice'; def: string; defPt?: string
   /** For a choice: value, name in English, name in Portuguese. */
   options?: [value: string, en: string, pt: string][]
+  /** May be left out: an empty value is accepted and nothing is drawn for it. */
+  opt?: boolean
   /** Only matters while another param has one of these values. */
   when?: [key: string, ...values: string[]]
 }
@@ -132,19 +134,37 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'build', name: 'Item build', namePt: 'Build de itens', about: 'Hero portrait with the upgrades you recommend', aboutPt: 'Retrato do herói com os upgrades que você recomenda', for: 'any', dur: 5,
-    params: [P('hero', 'Hero', 'Herói', 'nemesis', 'hero'), P('title', 'Title', 'Título', 'Full damage build'), P('item1', 'Item 1', 'Item 1', 'item-overcharge', 'item'), P('item2', 'Item 2', 'Item 2', 'item-fury-glyph', 'item'), P('item3', 'Item 3', 'Item 3', 'item-berserk', 'item'), P('item4', 'Item 4', 'Item 4', 'item-vampirism', 'item')],
+    params: [
+      P('hero', 'Hero', 'Herói', 'nemesis', 'hero'), P('title', 'Title', 'Título', 'Full damage build'),
+      ...['item-overcharge', 'item-fury-glyph', 'item-berserk', 'item-vampirism', '', '', '', '', '', ''].map((id, i) => ({ ...P(`item${i + 1}`, `Item ${i + 1}`, `Item ${i + 1}`, id, 'item'), opt: true })),
+      P('copies', 'Copies of each item, such as 1,3,1,2', 'Cópias de cada item, como 1,3,1,2', ''),
+      { ...P('total', 'Total price', 'Preço total', 'no', 'choice'), options: [['no', 'Hide', 'Esconder'], ['yes', 'Show', 'Mostrar']] },
+    ],
     build: c => {
-      const { w, h, u } = c, cols = c.tall ? 2 : 4, s = (c.tall ? 380 : 340) * u, gap = s * 1.1, y0 = c.tall ? h * 0.5 : h * 0.66
+      const { w, h, u, v } = c, times = v.copies.split(',').map(x => Math.min(99, Math.max(1, parseInt(x) || 1)))
+      const items = Object.keys(v).filter(k => /^item\d+$/.test(k)).flatMap((k, i) => (v[k] ? [{ a: c.asset(v[k]), n: times[i] ?? 1 }] : [])), n = items.length, total = v.total === 'yes'
+      const wide = w > h * 1.3, high = h > w * 1.5, few = n < 5 && (wide || high)
+      // up to four items have big cards. More of them, or a frame close to a square, share the room under the title
+      const top = h * (wide ? 0.34 : high ? 0.27 : 0.345), low = h * (total ? 0.9 : 0.965), room = Math.min(w * 0.94, 1700 * u)
+      const fit = (k: number) => Math.min(room / (k * 1.1 - 0.1), (low - top) / (Math.ceil(n / k) * 1.232 - 0.112), 400 * u)
+      const cols = few ? (high ? 2 : 4) : Math.max(1, ...Array.from({ length: n }, (_, i) => i + 1).sort((a, b) => fit(b) - fit(a)).slice(0, 1)), rows = Math.ceil(n / cols)
+      const s = few ? (high ? 380 : 340) * u : fit(cols), gap = s * 1.1, y0 = few ? (high ? h * 0.5 : h * 0.66) : (top + low) / 2 - ((rows - 1) * gap * 1.12) / 2
+      const [px, py, pic] = few ? [high ? w / 2 : w / 2 - 640 * u, high ? h * 0.15 : h * 0.25, 330 * u] : [wide ? w / 2 - 640 * u : w / 2, h * (wide ? 0.17 : high ? 0.11 : 0.115), wide ? 250 * u : h * (high ? 0.15 : 0.18)]
       c.shape('rect', w / 2, h / 2, w, h, INK, { fill2: DEEP })
-      c.img(c.asset(`portrait-${c.v.hero}`) ?? c.hero(c.v.hero), c.tall ? w / 2 : w / 2 - 640 * u, c.tall ? h * 0.17 : h * 0.25, 330 * u, { radius: 30 * u, border: VIOLET, borderWidth: 6 * u, ...at(0.1, 'pop') })
-      c.text(c.v.title, c.tall ? w / 2 : w / 2 + 190 * u, c.tall ? h * 0.315 : h * 0.26, c.tall ? w * 0.92 : 1240 * u, (c.tall ? 140 : 170) * u, { lines: 2, weight: 700, align: c.tall ? 'center' : 'left', lineHeight: 0.82 }, at(0.2, 'slide-right'))
-      ;[c.v.item1, c.v.item2, c.v.item3, c.v.item4].forEach((id, i) => {
-        const a = c.asset(id), x = w / 2 + ((i % cols) - (cols - 1) / 2) * gap, y = y0 + Math.floor(i / cols) * gap * 1.12, s0 = 0.5 + i * 0.25
+      c.img(c.asset(`portrait-${v.hero}`) ?? c.hero(v.hero), px, py, pic, { radius: 30 * u, border: VIOLET, borderWidth: 6 * u, ...at(0.1, 'pop') })
+      c.text(v.title, wide ? w / 2 + 190 * u : w / 2, h * (few ? (high ? 0.315 : 0.26) : wide ? 0.18 : high ? 0.225 : 0.275), wide ? 1240 * u : w * 0.92, (few ? (high ? 140 : 170) : wide ? 150 : 120) * u, { lines: few ? 2 : 1, weight: 700, align: wide ? 'left' : 'center', lineHeight: 0.82 }, at(0.2, 'slide-right'))
+      const where = (i: number) => { const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols); return [w / 2 + ((i % cols) - (inRow - 1) / 2) * gap, y0 + row * gap * 1.12, 0.5 + i * (n > 4 ? 1.1 / n : 0.25)] as const }
+      items.forEach(({ a }, i) => {
+        const [x, y, s0] = where(i)
         c.shape('notch', x, y, s, s * 1.12, 'rgba(255,255,255,0.06)', { stroke: VIOLET, sw: 4 * u, ...at(s0, 'fade', 0.2) })
         c.img(a, x, y - 22 * u, s * 0.74, at(s0, 'pop', 0.35))
-        c.text(a?.name ?? '', x, y + s * 0.45, s * 0.92, 44 * u, { lines: 1, weight: 600 }, at(s0 + 0.1, 'fade', 0.2))
+        c.text(a?.name ?? '', x, y + s * 0.45, s * 0.92, Math.min(44 * u, s * 0.14), { lines: 1, weight: 600 }, at(s0 + 0.1, 'fade', 0.2))
         c.sound('sfx-select', s0, 0.4)
       })
+      // last, so that scenes made before these existed keep matching their pieces
+      items.forEach(({ n: k }, i) => { const [x, y, s0] = where(i); if (k > 1) c.text(`×${k}`, x + s * 0.33, y - s * 0.4, s * 0.36, s * 0.22, { lines: 1, weight: 700, color: INK, bg: GOLD, bgShape: 'slant', bgPad: s * 0.04 }, at(s0 + 0.15, 'pop', 0.25)) })
+      const sum = items.reduce((t, { a, n: k }) => t + (a?.item?.price ?? 0) * k, 0), pt = v.lang === 'pt'
+      if (total && sum) c.text(`${pt ? 'Preço total' : 'Total price'} ${sum.toLocaleString(pt ? 'pt-BR' : 'en-US')}`, w / 2, h * (few ? (high ? 0.895 : 0.925) : 0.943), w * 0.9, 44 * u, { lines: 1, font: 'Orbitron', weight: 700, color: GOLD }, at(1.7, 'fade'))
     },
   },
   patchScene,
@@ -180,10 +200,11 @@ export const TEMPLATES: Template[] = [
     build: c => {
       const { w, h, u } = c
       c.full('art-open-beta-empty-arena', { scale: 1.04, filters: { ...defaultFilters(), brightness: 0.38, saturation: 1.1, blur: 6 * u }, ...at(0, 'fade') })
-      c.img(c.asset('logo-starvault'), w / 2, h * (c.tall ? 0.14 : 0.11), w * (c.tall ? 0.7 : 0.3), { by: 'w', ...at(0.1, 'fade') })
-      c.text(c.v.title, w / 2, h * (c.tall ? 0.25 : 0.265), w * 0.94, (c.tall ? 150 : 130) * u, { weight: 700 }, at(0.2, 'slide-up'))
+      const mid = c.tall && h < w * 1.5 // a 4:5 post has less height for the same words
+      c.img(c.asset('logo-starvault'), w / 2, h * (mid ? 0.085 : c.tall ? 0.125 : 0.11), w * (mid ? 0.5 : c.tall ? 0.7 : 0.3), { by: 'w', ...at(0.1, 'fade') })
+      c.text(c.v.title, w / 2, h * (c.tall ? 0.25 : 0.265), w * 0.94, (c.tall ? (mid ? 130 : 150) : w < h * 1.3 ? 104 : 130) * u, { weight: 700, ...(!c.tall && w < h * 1.3 && { lines: 1 }) }, at(0.2, 'slide-up')) // in a square a second line would cover the channel
       if (!c.tall) for (const x of [0.27, 0.73]) c.shape('notch', w * x, h * 0.625, w * 0.34, h * 0.34, 'rgba(11,7,24,0.7)', { stroke: VIOLET, sw: 4 * u, ...at(0.35, 'zoom') })
-      c.text(c.v.channel, w / 2, h * (c.tall ? 0.55 : 0.365), w * 0.9, (c.tall ? 120 : 72) * u, { lines: 1, weight: 600, color: LILAC, upper: false }, at(0.5, 'fade'))
+      c.text(c.v.channel, w / 2, h * (mid ? 0.59 : c.tall ? 0.55 : 0.365), w * 0.9, (c.tall ? 120 : 72) * u, { lines: 1, weight: 600, color: LILAC, upper: false }, at(0.5, 'fade'))
       c.text(c.v.cta, w / 2, h * 0.9, w * 0.9, 74 * u, { lines: 1, weight: 600, bg: VIOLET, bgShape: 'slant', bgPad: 26 * u }, at(0.7, 'slide-up'))
     },
   },
@@ -236,6 +257,7 @@ function make(p: Project, lib: TemplateLibrary, id: string, start: number, param
   const by = new Map(lib.assets.flatMap(a => [a.id, ...(a.was ?? [])].map(k => [k, a] as const)))
   const v = Object.fromEntries(tpl.params.map(q => {
     const given = params[q.key] === undefined || params[q.key] === null ? q.def : String(params[q.key]), same = (x: string) => x.toLowerCase() === given.toLowerCase()
+    if (q.opt && !given) return [q.key, '']
     if (q.type === 'hero') { const x = lib.heroes.find(o => same(o.id) || same(o.name)); if (!x && lib.heroes.length) throw new Error(`Unknown hero "${given}". Use one of ${lib.heroes.map(o => o.id).join(', ')}`); return [q.key, x?.id ?? given] }
     if (q.type === 'item') { const key = given.toLowerCase().replace(/^kit:/, ''), x = lib.assets.find(o => isItem(o) && (hadId(o, key) || hadId(o, `item-${key}`) || same(o.name))); if (!x && lib.assets.length) throw new Error(`Unknown item "${given}". Search assets with category item`); return [q.key, x?.id ?? given] }
     if (q.type === 'choice') { const x = q.options!.find(o => same(o[0])); if (!x) throw new Error(`Unknown ${q.key} "${given}". Use one of ${q.options!.map(o => o[0]).join(', ')}`); return [q.key, x[0]] }

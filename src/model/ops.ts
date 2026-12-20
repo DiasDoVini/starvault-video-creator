@@ -273,6 +273,8 @@ export function patchClip(c: Clip, raw: unknown): Clip {
   const group = typeof p.group === 'string' ? p.group.slice(0, 60) : c.group
   if (group) n.group = group
   if (bool(p.voice, !!c.voice)) n.voice = true
+  const slot = typeof p.slot === 'string' ? p.slot.slice(0, 80) : c.slot
+  if (slot && (c.type === 'video' || c.type === 'image')) n.slot = slot
   const t = obj(p.tpl), tpl = typeof t.id === 'string' && Number.isInteger(t.i) ? { id: t.id.slice(0, 40), i: t.i as number, v: Object.fromEntries(Object.entries(obj(t.v)).filter(e => typeof e[1] === 'string').slice(0, 20).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 400)])) } : c.tpl
   if (tpl) n.tpl = tpl
   if (c.type === 'text') {

@@ -12,6 +12,7 @@ import { ExportDialog } from './ExportDialog'
 import { Publish } from './Publish'
 import { Inspector } from './Inspector'
 import { Library, addAsset, importFiles } from './Library'
+import { SlotHost, dropOnSlot } from './Slots'
 import { Stage } from './Stage'
 import { Timeline, rows } from './Timeline'
 import { CopyDialog } from './Variants'
@@ -66,7 +67,7 @@ export function Editor({ id }: { id: string }) {
   const show = (k: Pane) => useEditor.setState({ pane: k === pane ? 'stage' : k })
   return <div className={`editor ${image ? 'is-image' : ''} pane-${pane} ${typingBox ? 'typing' : ''}`} style={{ ['--tl' as string]: `${tall}px`, ['--low' as string]: `${low[part]}%`, ...(typingBox && { top: typingBox.top, height: typingBox.height }) }}
     onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrop(true) } else if (e.dataTransfer.types.includes('text/x-starvault')) e.preventDefault() }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false) }}
-    onDrop={e => { setDrop(false); const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (a) { e.preventDefault(); const r = document.querySelector('.screen')?.getBoundingClientRect(), t = usePlayback.getState().t; if (r && (e.target as HTMLElement).closest('.stage')) addAsset(a, a.type === 'image' && a.alpha ? { start: t, x: ((e.clientX - r.left) / r.width) * p.width, y: ((e.clientY - r.top) / r.height) * p.height } : { start: t }) } else if (e.dataTransfer.files.length) { e.preventDefault(); void importFiles([...e.dataTransfer.files], {}) } }}>
+    onDrop={e => { setDrop(false); if (dropOnSlot(e)) return; const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (a) { e.preventDefault(); const r = document.querySelector('.screen')?.getBoundingClientRect(), t = usePlayback.getState().t; if (r && (e.target as HTMLElement).closest('.stage')) addAsset(a, a.type === 'image' && a.alpha ? { start: t, x: ((e.clientX - r.left) / r.width) * p.width, y: ((e.clientY - r.top) / r.height) * p.height } : { start: t }) } else if (e.dataTransfer.files.length) { e.preventDefault(); void importFiles([...e.dataTransfer.files], {}) } }}>
     <TopBar p={p} onExport={() => setOut(true)} onPublish={() => setPost(true)} />
     <Library /><Stage /><Inspector />
     {image ? null : <div className="tl-wrap"><i className="tl-grip" onPointerDown={resize} /><Timeline /></div>}
@@ -76,6 +77,7 @@ export function Editor({ id }: { id: string }) {
     {drop && <div className="drop"><strong>{tr('Drop to import', 'Solte para importar')}</strong></div>}
     {out && <ExportDialog onClose={() => setOut(false)} />}
     {post && <Publish onClose={() => setPost(false)} />}
+    <SlotHost />
   </div>
 }
 

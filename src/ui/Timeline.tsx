@@ -14,6 +14,7 @@ import { mates } from './arrange'
 import { isMulti, useView } from './view'
 import { HighlightDialog, MarkButton, MarkFlags } from './Marks'
 import { Recorder } from './Record'
+import { dropOnSlot } from './Slots'
 
 let serial = 0
 /** Top layer first, sound below. */
@@ -119,7 +120,7 @@ export function Timeline() {
     </div>
     <div className={`tl-scroll ${carry ? 'carry' : ''}`} ref={box} onScroll={e => setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth })}
       onDragOver={e => { if (e.dataTransfer.types.includes('text/x-starvault')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
-      onDrop={e => { const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (!a) return; e.preventDefault(); e.stopPropagation(); const on = trackAt(e.clientY), t = p.tracks.find(x => x.id === on && !x.locked && x.kind === (a.type === 'audio' ? 'audio' : 'visual')); addAsset(a, { start: onFrame(timeAt(e.clientX)), track: t?.id }) }}>
+      onDrop={e => { if (dropOnSlot(e)) return; const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (!a) return; e.preventDefault(); e.stopPropagation(); const on = trackAt(e.clientY), t = p.tracks.find(x => x.id === on && !x.locked && x.kind === (a.type === 'audio' ? 'audio' : 'visual')); addAsset(a, { start: onFrame(timeAt(e.clientX)), track: t?.id }) }}>
       <div className="tl-body" style={{ width: width + HEAD }} onPointerDown={e => { if (e.target === e.currentTarget && e.pointerType === 'mouse' && e.button === 0) lasso(e, several || e.shiftKey || e.ctrlKey || e.metaKey) }}>
         <div className="tl-ruler" onPointerDown={scrub}><i className="corner-cell" /><Ruler head={HEAD} zoom={zoom} from={view.left / zoom} to={(view.left + view.width) / zoom} /><MarkFlags p={p} head={HEAD} zoom={zoom} /><Playhead head={HEAD} zoom={zoom} gem /></div>
         {list.map(t => <div key={t.id} className={`lane ${t.kind} ${t.hidden || (t.kind === 'audio' && t.muted) ? 'off' : ''} ${t.locked ? 'locked' : ''}`} data-track={t.id}>
@@ -163,7 +164,7 @@ const ClipView = memo(function ClipView({ c, zoom, on, grab, trim, locked, trims
   const name = c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name, missing = c.asset && !a
   const tile = 46 * ((a?.w ?? 16) / (a?.h ?? 9)), n = a?.strip ? Math.min(60, Math.ceil(w / tile)) : 0
   const keys = on ? [...new Set(Object.values(c.keys).flat().map(k => Math.round(k.t * 100) / 100))].filter(t => t >= 0 && t <= c.duration) : []
-  return <div className={`clip ${c.type} ${on ? 'on' : ''} ${on && trims ? 'solo' : ''} ${missing ? 'missing' : ''}`} style={{ left: c.start * zoom, width: w }} onPointerDown={grab} title={name}>
+  return <div className={`clip ${c.type} ${on ? 'on' : ''} ${on && trims ? 'solo' : ''} ${missing ? 'missing' : ''}`} data-slot={c.slot ? c.id : undefined} style={{ left: c.start * zoom, width: w }} onPointerDown={grab} title={c.slot || name}>
     {n > 0 && <span className="tiles">{Array.from({ length: n }, (_, i) => { const at = clamp(from + ((i + 0.5) * (to - from)) / Math.max(1, w / tile), 0, 0.999); return <i key={i} style={{ width: tile, backgroundImage: `url("${a!.strip}")`, backgroundPositionX: `${(Math.floor(at * 10) / 9) * 100}%` }} /> })}</span>}
     {c.type === 'image' && a?.thumb && <span className="tiles one"><img src={a.thumb} alt="" /></span>}
     {a?.peaks && c.volume > 0 && w > 12 && <Peaks peaks={a.peaks} from={Math.min(from, 1)} to={Math.min(1, to)} />}

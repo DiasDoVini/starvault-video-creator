@@ -167,7 +167,7 @@ const GUIDE = `# Starvault Video Creator for agents
 **Motion.** animIn and animOut for overlays. "slide-right" means the clip travels to the right. transition works on the cut between neighbours on one track: "diamond" and "clash" are the Starvault ones. For a zoom on the action, keyframe scale from 1 to 1.3 and move x and y to keep the target on screen.
 **Sound.** Kit effects are in category "sfx". Gameplay clips have game audio: lower it to about 0.3 under a voice. There is no music in the kit. For a narration file, set voice: true on its clip and every other sound goes down by itself while it talks. set_project ducking says how much.
 **Vertical safety.** In 1080×1920, TikTok and Shorts cover the bottom 20% and the right 12%. Keep text between y 200 and y 1500.
-**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, apply_brand, set_project, add_captions, set_marks, highlight_cut. Give a step "as": "name" and later steps can use "$name" as an id.
+**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, apply_brand, set_project, add_captions, set_marks, highlight_cut, fill_slot. Give a step "as": "name" and later steps can use "$name" as an id.
 **Check.** render_frame with several times returns one contact sheet. Look at the start, the middle of every animation and each cut.`
 
 tool('guide', 'How the canvas, layers, text, motion and colours work, with the Starvault style. Read once before the first edit.', {}, READ, async () => text(GUIDE))
@@ -185,6 +185,16 @@ tool('open_editor', 'Opens the editor in the default browser and waits for the p
 })
 pass('list_formats', 'Canvas presets for YouTube, TikTok, Shorts, thumbnails and banners.', {}, READ)
 pass('list_templates', 'Ready-made Starvault scenes and their parameters.', {}, READ)
+pass('list_videos', 'Ready-made videos: whole sequences with cuts, music and places for the person\'s footage, and the values each one asks for.', {}, READ)
+pass('make_video', 'Makes a ready-made video in a new project and opens it, or adds it to the open one. The answer lists the places for footage: fill them with fill_slot. Numbers of a patch must come from the person, never invent them.', {
+  video: z.string().describe('Id from list_videos'), values: z.record(z.string(), z.string()).optional().describe('What list_videos asks for, such as {"hero":"mars"}'), format: z.enum(['landscape', 'vertical', 'square']).optional(), lang: z.enum(['en', 'pt']).optional().describe('Language of the words in the video'), name: z.string().optional(),
+  samples: z.boolean().optional().describe('true puts official clips in the places, false leaves them empty'), music: z.boolean().optional().describe('Music from the official trailers, on by default'), into: z.enum(['new', 'open']).optional(), at: z.number().min(0).optional().describe('With into: "open", where it goes. What comes after moves later. The end by default'),
+})
+pass('fill_slot', 'Puts a video or an image in a place for footage. Time, size and transition stay.', { id: z.string().describe('From footagePlaces'), asset: z.string(), from: z.number().min(0).optional().describe('Second of the footage where it starts') })
+pass('calculator_builds', 'Builds and duels the person saved in the Starvault calculator in this browser, with the items matched to the kit. Damage numbers are not saved there.', { text: z.string().optional().describe('JSON copied from the calculator in another browser') }, READ)
+pass('add_calculator_build', 'Adds a saved build as the item build scene, with copies and the official total price, or a duel as the versus scene.', {
+  id: z.string().describe('From calculator_builds'), as: z.enum(['build', 'versus']).optional(), side: z.number().int().min(0).max(1).optional().describe('Which side of a duel, 0 by default'), hero: z.string().optional().describe('Needed when the build does not say its hero'), title: z.string().optional(), start: z.number().min(0).optional(), text: z.string().optional().describe('The same text given to calculator_builds'),
+})
 pass('list_heroes', 'Heroes, their ids and accent colours.', {}, READ)
 pass('search_assets', 'Finds kit assets and imported media. Categories: gameplay, breakdown, trailer, render, portrait, skill, item, olditem (no longer in the game), gear, model, npc, keyart, concept, screenshot, logo, stream, sfx, user. Items come with the official type, price, stack limit and description, and the search also looks in the description.', {
   query: z.string().optional().describe('English or Portuguese words'), type: z.enum(['image', 'video', 'audio']).optional(), category: z.string().optional(), hero: z.string().optional().describe('Hero id'), limit: z.number().int().optional(), offset: z.number().int().optional(),
