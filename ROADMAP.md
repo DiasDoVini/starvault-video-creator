@@ -23,33 +23,33 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 ### Primeiro: ajudam quase todo criador
 
 - [ ] **Vídeos prontos para preencher** (M). Sequências completas: guia de herói em 30 s, top 5, notas de atualização, resumo de torneio. Hoje existem só cenas soltas.
-- [ ] **Todos os formatos de uma vez** (P). Gerar cópias vertical, horizontal e quadrada do mesmo projeto, com o gameplay sobre fundo desfocado quando não couber.
-- [ ] **Marca do canal** (P). Nome, @, logo e cores salvos uma vez e usados em todas as cenas.
-- [ ] **Gravar narração** (P). Microfone direto na linha do tempo, com a música baixando sozinha durante a fala.
+- [x] **Todos os formatos de uma vez** (P). Gerar cópias vertical, horizontal e quadrada do mesmo projeto, com o gameplay sobre fundo desfocado quando não couber.
+- [x] **Marca do canal** (P). Nome, @, logo e cores salvos uma vez e usados em todas as cenas.
+- [x] **Gravar narração** (P). Microfone direto na linha do tempo, com a música baixando sozinha durante a fala.
 - [ ] **Legendas automáticas** (G). Transcrever a fala no próprio navegador, com destaque palavra por palavra.
 
 ### Só fazem sentido para STARVAULT
 
-- [ ] **Trazer builds da Calculadora Starvault** (M). Colar o link de uma build e receber a cena com itens, preço total e números de dano.
+- [ ] **Trazer builds da Calculadora Starvault** (M). A calculadora não gera link de build: ela salva no navegador, no mesmo endereço do editor, que pode ler dali.
 - [ ] **Prancheta tática** (M). Mapa do jogo com heróis, setas e rotas animadas.
-- [ ] **Antes e depois de atualização** (P). Comparar valores de um herói ou item entre versões.
+- [x] **Antes e depois de atualização** (P). Comparar valores de um herói ou item entre versões.
 - [ ] **Pacote de torneio** (M). Chaveamento, placar, escalação dos times e tarjas animadas com fundo transparente para OBS.
 
 ### Edição
 
-- [ ] **Marcar melhores momentos** (P). Uma tecla marca durante a reprodução e um botão corta e junta os trechos.
+- [x] **Marcar melhores momentos** (P). Uma tecla marca durante a reprodução e um botão corta e junta os trechos.
 - [ ] **Congelar quadro, câmera lenta gradual e zoom automático no lance** (M).
 - [ ] **Ondas e batidas da música** (M). Cortes que encaixam no ritmo.
 - [ ] **Fundo verde e máscaras** (M). Câmera do criador sobre o gameplay.
 - [ ] **Exportar GIF e vídeo com transparência** (M). Figurinhas para Discord e alertas de live.
-- [ ] **Selecionar vários itens com o dedo e zoom na prévia** (P).
+- [x] **Selecionar vários itens com o dedo e zoom na prévia** (P).
 
 ### Publicação e comunidade
 
-- [ ] **Assistente de publicação** (P). Título, descrição, hashtags, capítulos tirados da linha do tempo e aviso de duração por rede.
-- [ ] **Prévia da thumbnail** (P). Como ela aparece pequena, no celular e ao lado de outras.
+- [x] **Assistente de publicação** (P). Título, descrição, hashtags, capítulos tirados da linha do tempo e aviso de duração por rede.
+- [x] **Prévia da thumbnail** (P). Como ela aparece pequena, no celular e ao lado de outras.
 - [ ] **Galeria de cenas da comunidade** (G). Salvar uma cena como modelo e compartilhar por arquivo ou link.
-- [ ] **Trocar o idioma do vídeo** (P). Duplicar o projeto em inglês ou português com os nomes e descrições oficiais.
+- [x] **Trocar o idioma do vídeo** (P). Duplicar o projeto em inglês ou português com os nomes e descrições oficiais.
 
 ### Segurança do trabalho
 

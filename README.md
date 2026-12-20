@@ -9,6 +9,13 @@ Video and image editor for people who make STARVAULT content. It runs in the bro
 - **Items**: the 39 upgrades with the official type, price and description, ready to drop into a build or an item card.
 - **Scenes**: hero intro, versus, item build, tier list, victory, end card and more. They are ordinary clips, so everything can be changed.
 - **Private**: projects and imported files are stored in your browser and are not uploaded. Save a project file to keep a copy or move to another computer.
+- **Channel brand**: save your name, @handle, logo and two colours once, and every scene uses them.
+- **Narration**: record it straight onto the timeline, with the other sounds going down while you talk.
+- **Highlights**: mark the best moments with M and turn a long match into a highlight cut.
+- **Copies**: make the other sizes of a project in one step, or the same project in English or Portuguese. The original stays as it is.
+- **Publishing assistant**: drafts the title, description, chapters and hashtags from your project, checks the video against each network, and shows how a thumbnail looks at small sizes.
+- **Before and after**: a scene that compares a hero, skill or item between two versions, with the numbers you type.
+- **Several items**: select with a rectangle or by tapping, then align, space out and group; zoom the preview with the wheel or two fingers.
 - **Phones and tablets**: the preview stays on screen, two fingers move, resize and turn, and the result goes to the share sheet. It can be added to the home screen.
 - **English by default, Portuguese in one click.**
 
@@ -34,7 +41,7 @@ npm test        # timeline, templates and MCP server
 npm run build   # the site, in dist/
 ```
 
-Four more tests drive a real Chrome. `ui` and `e2e` need `ffmpeg`. Set `CHROME` to its path if it is not in the usual Windows folder:
+More tests drive a real Chrome, one per file in `tests/*.mjs`. Some need `ffmpeg`. Set `CHROME` to its path if it is not in the usual Windows folder:
 
 ```
 node tests/ui.mjs http://localhost:5173/
