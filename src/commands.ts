@@ -3,9 +3,10 @@ import { exportVideo, fileName, renderStill, type ExportOptions } from './engine
 import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
 } from './model/ops'
+import { chapterProblems, checkPost, draftPost, setPost } from './model/publish'
 import { TEMPLATES, applyTemplate } from './model/templates'
 import { FORMATS } from './model/types'
-import type { Asset, Clip, ClipType, Ease, KeyProp, Project } from './model/types'
+import type { Asset, Clip, ClipType, Ease, KeyProp, Post, Project } from './model/types'
 import { makeFormats, makeLanguage, sourceProject } from './store/copies'
 import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
@@ -163,6 +164,12 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
       } catch (e) { throw new Error(`Step ${i + 1} (${raw.op}): ${(e as Error).message}. Nothing was changed`) }
     }))
     return { results, duration: round(projectDuration(current())) }
+  },
+  publish_draft: q => {
+    const given = (['title', 'description', 'chapters', 'tags'] as const).filter(k => typeof q[k] === 'string'), lang = q.lang === 'pt' || q.lang === 'en' ? (q.lang as Post['lang']) : undefined
+    if (q.reset || given.length || lang) change(p => { if (q.reset) delete p.post; if (lang) setPost(p, 'lang', lang); for (const k of given) setPost(p, k, q[k].slice(0, 10000)) })
+    const p = current(), { kit, heroes } = useLibrary.getState(), lib = { assets: kit, heroes, find: getAsset }, d = draftPost(p, lib), { notes, networks } = checkPost(p, lib, d)
+    return { title: d.title, description: d.description, chapters: d.chapters, tags: d.tags, lang: d.lang, otherTitles: d.titles.filter(t => t !== d.title), writtenByHand: Object.keys(p.post ?? {}).filter(k => k !== 'lang'), problems: [...notes, ...chapterProblems(d.chapters, projectDuration(p), 'en')], networks: networks.map(({ name, ok, notes }) => ({ name, ok, ...(notes.length && { notes }) })) }
   },
   undo: () => { current(); undo(); return { ok: true } },
   redo: () => { current(); redo(); return { ok: true } },

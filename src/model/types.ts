@@ -48,11 +48,14 @@ export interface Clip {
   tpl?: { id: string; i: number; v: Record<string, string> }
 }
 export interface Track { id: string; name: string; kind: 'visual' | 'audio'; muted: boolean; hidden: boolean; locked: boolean; clips: Clip[] }
+/** What the person wrote for publishing. A missing field follows the draft made from the project. */
+export interface Post { lang?: 'en' | 'pt'; title?: string; description?: string; chapters?: string; tags?: string }
 export interface Project {
   id: string; name: string; kind: 'video' | 'image'
   width: number; height: number; fps: number; background: string
   /** First track is the bottom layer. */
   tracks: Track[]
+  post?: Post
   created: number; updated: number
 }
 
