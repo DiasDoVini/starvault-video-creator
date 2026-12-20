@@ -46,7 +46,7 @@ export function clipBeats(c: Clip, g: Grid, srcDur: number, from = c.start, to =
   return out
 }
 /** The sounds a person could be hearing the beat from, the leading one first: music files before videos, longer before shorter. */
-export const beatClips = (p: Project, skip: string[] = []): { c: Clip; t: Track }[] => p.tracks.filter(t => !t.muted).flatMap(t => t.clips.filter(c => (c.type === 'audio' || c.type === 'video') && c.volume > 0 && !c.voice && !skip.includes(c.id)).map(c => ({ c, t })))
+export const beatClips = (p: Project, skip: string[] = []): { c: Clip; t: Track }[] => p.tracks.filter(t => !t.muted).flatMap(t => t.clips.filter(c => (c.type === 'audio' || c.type === 'video') && c.volume > 0 && !c.voice && !c.freeze && !skip.includes(c.id)).map(c => ({ c, t })))
   .sort((a, b) => +(b.c.type === 'audio') - +(a.c.type === 'audio') || b.c.duration - a.c.duration)
 /** Every beat of the timeline. Where two sounds play together only the leading one counts, so there is one beat to follow. */
 export function projectBeats(p: Project, sound: Sound, skip: string[] = [], keep: (t: Track) => boolean = () => true): BeatAt[] {
@@ -76,7 +76,7 @@ function count(beats: BeatAt[]): (BeatAt & { n: number })[] {
 export interface CutOptions { every: number; /** Every clip gets the same number of beats. Otherwise each one stays close to the length it has. */ even?: boolean }
 export interface CutResult { clips: number; onBeat: number; /** Clips without enough footage to reach a beat. */ short: number }
 /** How long a clip can get before its footage ends. */
-const footage = (c: Clip, srcDur?: number) => ((c.type === 'video' || c.type === 'audio') && !c.loop ? (srcDur ? Math.max(0, (srcDur - c.in) / c.speed) : c.duration) : Infinity)
+const footage = (c: Clip, srcDur?: number) => ((c.type === 'video' || c.type === 'audio') && !c.loop && !c.freeze ? (srcDur ? Math.max(0, (srcDur - c.in) / c.speed) : c.duration) : Infinity)
 /** Puts clips of one layer one after the other, each one ending on a beat. Only the end of a clip changes, and never past its footage. */
 export function cutOnBeat(p: Project, ids: string[], all: BeatAt[], o: CutOptions, srcDur: (c: Clip) => number | undefined): CutResult {
   const out: CutResult = { clips: 0, onBeat: 0, short: 0 }, f = (t: number) => Math.round(t * p.fps) / p.fps, beats = count(all).map(b => ({ ...b, t: f(b.t) })), every = Math.max(1, Math.round(o.every))

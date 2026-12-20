@@ -13,7 +13,7 @@ const DOWN = 0.15, UP = 0.6, PAUSE = 1
 export function voiceSpans(p: Project, soundOf: SoundOf): [number, number][] {
   const out: [number, number][] = []
   for (const c of p.tracks.filter(t => !t.muted).flatMap(t => t.clips)) {
-    if (!c.voice || c.volume <= 0) continue
+    if (!c.voice || c.freeze || c.volume <= 0) continue
     const s = soundOf(c.asset), peaks = s?.peaks, dur = s?.duration
     if (!peaks?.length || !dur) { if (s) out.push([c.start, clipEnd(c)]); continue } // no loudness stored, so the whole clip counts
     const top = Math.max(...peaks), floor = Math.max(0.02, top * 0.12), step = dur / peaks.length

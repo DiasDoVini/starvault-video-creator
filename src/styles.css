@@ -558,3 +558,15 @@ button.lane-head { display: grid; place-items: center; align-content: center; ga
   .dialog .brand-form { grid-template-columns: minmax(0, 1fr) }
   .brand-preview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; order: -1 }
 }
+
+/* ---------- plays, green screen and masks ---------- */
+.tap-point { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; outline: 2px solid var(--gold) }
+.tap-point i { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid var(--gold); border-radius: 50%; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #000a; pointer-events: none }
+.tap-point i::after { content: ''; position: absolute; inset: 18px; border-radius: 50%; background: var(--gold) }
+.tap-hint { position: absolute; z-index: 7; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 12px; width: max-content; max-width: calc(100% - 16px); background: var(--raise); border: 1px solid var(--gold); font-size: 13.5px; pointer-events: none } .tap-hint .btn { pointer-events: auto }
+.play-tool { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line) } .play-tool:last-child { padding-bottom: 0; border: 0 } .play-tool .btn, .section-in > .btn { justify-self: start }
+.camera-set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end }
+.corners { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: 112px; height: 64px; padding: 2px; border: 1px solid var(--line2) } .corners.tall { width: 80px; height: 112px }
+.corners button { position: relative; background: var(--raise) } .corners button::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--mute) } .corners button:hover::after { background: #fff }
+.corners [data-at^=top]::after { top: 5px } .corners [data-at^=bottom]::after { bottom: 5px } .corners [data-at$=left]::after { left: 5px } .corners [data-at$=right]::after { right: 5px }
+@media (max-width: 900px) { .corners { width: 132px; height: 84px } .corners.tall { width: 96px; height: 132px } }

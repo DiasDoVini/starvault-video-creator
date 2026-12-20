@@ -13,6 +13,8 @@ import { buildParams, shownItems, versusParams } from './model/calculator'
 import { emptySlots, fillSlot, slotsOf } from './model/slots'
 import { TEMPLATES, applyTemplate } from './model/templates'
 import { VIDEOS } from './model/videos'
+import { CAMERA_SHAPES, CORNERS, cameraIn } from './model/camera'
+import { freezeFrame, slowMotion, zoomOn } from './model/time'
 import { FORMATS } from './model/types'
 import type { Asset, Clip, ClipType, Ease, KeyProp, Post, Project } from './model/types'
 import { makeFormats, makeLanguage, sourceProject } from './store/copies'
@@ -70,7 +72,7 @@ export function buildClip(p: Project, q: P): Clip {
     if (q.h && !q.w) q = { ...q, w: q.h * r }
   }
   const c = patchClip(base, q)
-  if (a && ['video', 'audio'].includes(type) && a.duration && !c.loop) c.duration = Math.min(c.duration, Math.max(0.1, (a.duration - c.in) / c.speed))
+  if (a && ['video', 'audio'].includes(type) && a.duration && !c.loop && !c.freeze) c.duration = Math.min(c.duration, Math.max(0.1, (a.duration - c.in) / c.speed))
   return c
 }
 function addClip(p: Project, q: P) { const c = insertClip(p, buildClip(p, q), q.track); return c.id }
@@ -79,8 +81,7 @@ function updateClip(p: Project, q: P) {
   const moved = next.start !== f.clip.start || next.duration !== f.clip.duration || q.track
   const want = next.start, at = f.clip.start
   Object.assign(f.clip, next, { start: at })
-  if (!next.voice) delete f.clip.voice
-  if (!next.slot) delete f.clip.slot
+  for (const k of ['voice', 'freeze', 'chroma', 'mask', 'slot'] as const) if (!next[k]) delete f.clip[k]
   if (moved && !moveClips(p, [f.clip.id], want - at, q.track)) throw new Error(`Clip ${q.id} does not fit there: it would overlap`)
   return f.clip.id
 }
@@ -93,6 +94,28 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
   update_clip: updateClip,
   remove_clips: (p, q) => { const ids = (q.ids ?? [q.id]).map(String); ids.forEach((id: string) => need(p, id)); removeClips(p, ids, !!q.ripple); return ids.length },
   split_clip: (p, q) => { need(p, q.id); const id = splitClip(p, q.id, num(q.at, 'at')); if (!id) throw new Error('The cut must be inside the clip'); return id },
+  freeze_frame: (p, q) => {
+    const { clip } = need(p, q.id), id = freezeFrame(p, clip.id, num(q.at, 'at'), { seconds: num(q.seconds ?? 1.5, 'seconds'), others: q.others !== false, srcDur: getAsset(clip.asset)?.duration })
+    if (!id) throw new Error('Only a video can stop, and at must be inside the clip')
+    return id
+  },
+  slow_motion: (p, q) => {
+    const id = slowMotion(p, need(p, q.id).clip.id, num(q.at, 'at'), { speed: num(q.speed ?? 0.3, 'speed'), seconds: num(q.seconds ?? 1.5, 'seconds'), ease: num(q.ease ?? 0.4, 'ease'), others: q.others !== false })
+    if (!id) throw new Error('Only a video of at least 0.1 s can slow down, at must be inside the clip, and speed must be under 1')
+    return id
+  },
+  zoom_on: (p, q) => {
+    const { clip } = need(p, q.id)
+    if (!zoomOn(p, clip.id, num(q.at, 'at'), { x: num(q.x, 'x'), y: num(q.y, 'y') }, { strength: num(q.strength ?? 1.8, 'strength'), seconds: num(q.seconds ?? 1.2, 'seconds'), ease: num(q.ease ?? 0.35, 'ease') })) throw new Error('The clip must be a picture and at must be inside it')
+    return clip.id
+  },
+  camera_corner: (p, q) => {
+    const { clip } = need(p, q.id), a = getAsset(clip.asset), shape = q.shape ?? 'circle'
+    if (!CORNERS.includes(q.corner)) throw new Error(`corner must be one of ${CORNERS.join(', ')}`)
+    if (!CAMERA_SHAPES.includes(shape)) throw new Error(`shape must be one of ${CAMERA_SHAPES.join(', ')}`)
+    if (!cameraIn(p, clip.id, q.corner, shape, a?.w && a.h ? a.w / a.h : undefined)) throw new Error('Only a video or an image can be the camera')
+    return clip.id
+  },
   set_keyframes: (p, q) => {
     const { clip } = need(p, q.id), prop = q.prop as KeyProp
     if (!['x', 'y', 'scale', 'rotation', 'opacity'].includes(prop)) throw new Error('prop must be x, y, scale, rotation or opacity')

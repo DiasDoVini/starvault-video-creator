@@ -1,7 +1,7 @@
 import { hubs, readBoard } from './board'
 import { LINE, readRoute } from './route'
-import { ANIMS, BLENDS, FONTS, SHAPES, TRANSITIONS } from './types'
-import type { Clip, ClipType, Ease, Filters, Key, KeyProp, Project, ShapeStyle, TextStyle, Track } from './types'
+import { ANIMS, BLENDS, FONTS, MASKS, SHAPES, TRANSITIONS } from './types'
+import type { Chroma, Clip, ClipType, Ease, Filters, Key, KeyProp, Mask, Project, ShapeStyle, TextStyle, Track } from './types'
 
 export const uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
@@ -14,6 +14,9 @@ export const defaultText = (): TextStyle => ({
   stroke: '#0b0718', strokeWidth: 0, glow: '', glowSize: 0, bg: '#6a24d8', bgShape: 'none', bgPad: 24, perLine: false,
 })
 export const defaultShape = (): ShapeStyle => ({ kind: 'slant', fill: '#7a2bff', fill2: '', stroke: '', strokeWidth: 0 })
+
+export const defaultChroma = (): Chroma => ({ color: '#00b140', tolerance: 0.35, softness: 0.15, spill: 0.6 })
+export const defaultMask = (): Mask => ({ kind: 'circle', x: 0.5, y: 0.5, w: 1, h: 1, radius: 0.15, feather: 0 })
 
 export function newProject(p: Partial<Project> = {}): Project {
   const now = Date.now(), kind = p.kind ?? 'video'
@@ -37,6 +40,8 @@ export function newClip(type: ClipType, project: Pick<Project, 'width' | 'height
 }
 
 export const clipEnd = (c: Clip) => c.start + c.duration
+/** Seconds of the source that pass in one second of the clip. */
+export const pace = (c: Clip) => (c.freeze ? 0 : c.speed)
 export const projectDuration = (p: Project) => (p.kind === 'image' ? 1 : p.tracks.reduce((m, t) => t.clips.reduce((n, c) => Math.max(n, clipEnd(c)), m), 0))
 export const trackKindFor = (t: ClipType): Track['kind'] => (t === 'audio' ? 'audio' : 'visual')
 export function findClip(p: Project, id: string): { track: Track; clip: Clip; index: number } | undefined {
@@ -110,7 +115,7 @@ export function splitClip(p: Project, id: string, at: number): string | null {
   const f = findClip(p, id)
   if (!f || at <= f.clip.start + MIN_DUR || at >= clipEnd(f.clip) - MIN_DUR) return null
   const left = f.clip, cut = at - left.start
-  const right: Clip = { ...structuredCloneSafe(left), id: uid('c'), start: at, duration: left.duration - cut, in: left.in + cut * left.speed, fadeIn: 0 }
+  const right: Clip = { ...structuredCloneSafe(left), id: uid('c'), start: at, duration: left.duration - cut, in: left.in + cut * pace(left), fadeIn: 0 }
   right.keys = shiftKeys(left.keys, cut)
   right.animIn = { ...right.animIn, type: 'none' }
   right.transition = { ...right.transition, type: 'none' }
@@ -171,7 +176,7 @@ export function dropClip(p: Project, id: string, trackId: string, start: number,
 export function trimClip(p: Project, id: string, edge: 'start' | 'end', t: number, srcDur?: number) {
   const f = findClip(p, id)
   if (!f) return
-  const c = f.clip, media = c.type === 'video' || c.type === 'audio', prev = f.track.clips[f.index - 1], next = f.track.clips[f.index + 1]
+  const c = f.clip, media = (c.type === 'video' || c.type === 'audio') && !c.freeze, prev = f.track.clips[f.index - 1], next = f.track.clips[f.index + 1]
   if (edge === 'end') {
     let max = next ? next.start : Infinity
     if (media && srcDur && !c.loop) max = Math.min(max, c.start + (srcDur - c.in) / c.speed)
@@ -189,7 +194,7 @@ export function trimClip(p: Project, id: string, edge: 'start' | 'end', t: numbe
 /** Changes the speed and keeps the same piece of the source, so the clip gets longer or shorter. */
 export function setSpeed(p: Project, id: string, speed: number) {
   const f = findClip(p, id)
-  if (!f) return
+  if (!f || f.clip.freeze) return
   const c = f.clip, end = clipEnd(c), k = c.speed / clamp(speed, 0.1, 8), rest = f.track.clips.slice(f.index + 1), joined = rest[0] && Math.abs(rest[0].start - end) < 0.01
   c.duration = Math.max(MIN_DUR, c.duration * k); c.speed = clamp(speed, 0.1, 8)
   for (const list of Object.values(c.keys)) for (const q of list) q.t *= k
@@ -207,7 +212,7 @@ export function resizeProject(p: Project, w: number, h: number) {
     const mapX = (v: number) => w / 2 + (v - ow / 2) * k, mid = hub.get(c.group ?? ''), mapY = (v: number) => (mid === undefined ? (v / oh) * h : (mid / oh) * h + (v - mid) * k) // a tactical board keeps its proportions
     c.x = full ? w / 2 + (c.x - ow / 2) * (w / ow) : mapX(c.x); c.y = mapY(c.y)
     if (full) { c.w = w; c.h = h } else { c.w *= k; c.h *= k }
-    c.radius *= k; c.borderWidth *= k; c.glowSize *= k
+    c.radius *= k; c.borderWidth *= k; c.glowSize *= k; if (c.mask) c.mask.feather *= k
     if (c.text) { c.text.size *= k; c.text.strokeWidth *= k; c.text.glowSize *= k; c.text.bgPad *= k; c.text.spacing *= k }
     if (c.shape) c.shape.strokeWidth *= k
     c.keys.x?.forEach(q => (q.v = mapX(q.v))); c.keys.y?.forEach(q => (q.v = mapY(q.v)))
@@ -280,6 +285,17 @@ export function patchClip(c: Clip, raw: unknown): Clip {
   if (bool(p.voice, !!c.voice)) n.voice = true
   const slot = typeof p.slot === 'string' ? p.slot.slice(0, 80) : c.slot
   if (slot && (c.type === 'video' || c.type === 'image')) n.slot = slot
+  if (c.type === 'video' && bool(p.freeze, !!c.freeze)) n.freeze = true
+  if (c.type === 'video' || c.type === 'image') { // null or false takes them off
+    if (p.chroma === undefined ? c.chroma : p.chroma) {
+      const q: Record<string, unknown> = typeof p.chroma === 'string' ? { color: p.chroma } : obj(p.chroma), d = c.chroma ?? defaultChroma()
+      n.chroma = { color: typeof q.color === 'string' && /^#[0-9a-f]{6}$/i.test(q.color) ? q.color : d.color, tolerance: num(q.tolerance, d.tolerance, 0, 1), softness: num(q.softness, d.softness, 0, 1), spill: num(q.spill, d.spill, 0, 1) }
+    }
+    if (p.mask === undefined ? c.mask : p.mask) {
+      const q: Record<string, unknown> = typeof p.mask === 'string' ? { kind: p.mask } : obj(p.mask), d = c.mask ?? defaultMask()
+      n.mask = { kind: one(q.kind, MASKS, d.kind), x: num(q.x, d.x, 0, 1), y: num(q.y, d.y, 0, 1), w: num(q.w, d.w, 0.05, 2), h: num(q.h, d.h, 0.05, 2), radius: num(q.radius, d.radius, 0, 1), feather: num(q.feather, d.feather, 0, 500) }
+    }
+  }
   const t = obj(p.tpl), tpl = typeof t.id === 'string' && Number.isInteger(t.i) ? { id: t.id.slice(0, 40), i: t.i as number, v: Object.fromEntries(Object.entries(obj(t.v)).filter(e => typeof e[1] === 'string').slice(0, 20).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 400)])) } : c.tpl
   if (tpl) n.tpl = tpl
   const board = p.board === undefined ? c.board : readBoard(p.board)

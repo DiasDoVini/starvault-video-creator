@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { player } from '../engine/player'
 import { tr } from '../i18n'
-import { addTrack, clamp, clipEnd, dropClip, findClip, fmtTime, moveClips, projectDuration, trimClip } from '../model/ops'
+import { addTrack, clamp, clipEnd, dropClip, findClip, fmtTime, moveClips, pace, projectDuration, trimClip } from '../model/ops'
 import type { Clip, Project, Track } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { getAsset } from '../store/library'
@@ -165,14 +165,14 @@ function Ruler({ head, zoom, from, to }: { head: number; zoom: number; from: num
 }
 
 const ClipView = memo(function ClipView({ c, zoom, seen, on, grab, trim, locked, trims }: { seen: readonly [number, number]; trims: boolean; c: Clip; zoom: number; on: boolean; locked: boolean; grab: (e: React.PointerEvent) => void; trim: (e: React.PointerEvent, edge: 'start' | 'end') => void }) {
-  const a = getAsset(c.asset), w = Math.max(3, c.duration * zoom), from = a?.duration ? c.in / a.duration : 0, to = a?.duration ? (c.in + c.duration * c.speed) / a.duration : 1
+  const a = getAsset(c.asset), w = Math.max(3, c.duration * zoom), from = a?.duration ? c.in / a.duration : 0, to = a?.duration ? (c.in + c.duration * pace(c)) / a.duration : 1
   const name = c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name, missing = c.asset && !a
   const tile = 46 * ((a?.w ?? 16) / (a?.h ?? 9)), n = a?.strip ? Math.min(60, Math.ceil(w / tile)) : 0
   const keys = on ? [...new Set(Object.values(c.keys).flat().map(k => Math.round(k.t * 100) / 100))].filter(t => t >= 0 && t <= c.duration) : []
   return <div className={`clip ${c.type} ${on ? 'on' : ''} ${on && trims ? 'solo' : ''} ${missing ? 'missing' : ''}`} data-slot={c.slot ? c.id : undefined} style={{ left: c.start * zoom, width: w }} onPointerDown={grab} title={c.slot || name}>
     {n > 0 && <span className="tiles">{Array.from({ length: n }, (_, i) => { const at = clamp(from + ((i + 0.5) * (to - from)) / Math.max(1, w / tile), 0, 0.999); return <i key={i} style={{ width: tile, backgroundImage: `url("${a!.strip}")`, backgroundPositionX: `${(Math.floor(at * 10) / 9) * 100}%` }} /> })}</span>}
     {c.type === 'image' && a?.thumb && <span className="tiles one"><img src={a.thumb} alt="" /></span>}
-    {a && (a.type === 'audio' || a.audio) && c.volume > 0 && w > 12 && <ClipWave c={c} zoom={zoom} from={Math.max(0, seen[0] - c.start * zoom)} to={Math.min(w, seen[1] - c.start * zoom)} />}
+    {a && (a.type === 'audio' || a.audio) && c.volume > 0 && !c.freeze && w > 12 && <ClipWave c={c} zoom={zoom} from={Math.max(0, seen[0] - c.start * zoom)} to={Math.min(w, seen[1] - c.start * zoom)} />}
     <b>{missing ? tr('File missing', 'Arquivo ausente') : name}</b>
     {c.transition.type !== 'none' && <i className="trans" style={{ width: Math.max(10, c.transition.dur * zoom) }} />}
     {keys.map(t => <i key={t} className="key" style={{ left: t * zoom }} />)}

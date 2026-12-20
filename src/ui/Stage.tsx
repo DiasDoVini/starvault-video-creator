@@ -10,6 +10,7 @@ import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { DrawLayer, RouteHandles, useDraw } from './Route'
 import { BoardLayer, useTactics } from './Tactics'
 import { FloatTools, SeveralBar, ViewTools, useViewInput } from './ViewTools'
+import { TapPoint } from './Effects'
 import { drag, pickClip, shift, touch } from './act'
 import { around, boxOf, caught, mates, turn, type Area, type Box } from './arrange'
 import { SlotSpot } from './Slots'
@@ -40,7 +41,7 @@ export function Stage() {
   const grip = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('.view-float, .several-bar') || !(e.button === 1 || (view.hand && e.button === 0))) return; e.preventDefault(); e.stopPropagation(); moved.current = true; pan(e) }
   return <section className="stage" aria-label={tr('Preview', 'Prévia')}>
     <div className={`stage-area ${view.hand ? 'hand' : ''}`} ref={wrap} onPointerDownCapture={grip} onMouseDown={e => { if (e.button === 1) e.preventDefault() }} onPointerDown={e => { if (e.target === e.currentTarget && !board && !draw) outside.current?.(e) }}>
-      <div className="screen" style={{ width: w, height: h, marginLeft: view.x - w / 2, marginTop: view.y - h / 2 }}><canvas ref={canvas} />{guides && <Guides p={p} />}{board ? <BoardLayer p={p} k={k} /> : draw ? <DrawLayer k={k} /> : <><Overlay p={p} k={k} outside={outside} /><SlotSpot p={p} /></>}</div>
+      <div className="screen" style={{ width: w, height: h, marginLeft: view.x - w / 2, marginTop: view.y - h / 2 }}><canvas ref={canvas} />{guides && <Guides p={p} />}{board ? <BoardLayer p={p} k={k} /> : draw ? <DrawLayer k={k} /> : <><Overlay p={p} k={k} outside={outside} /><SlotSpot p={p} /><TapPoint k={k} /></>}</div>
       {!wide && <FloatTools scale={k} fingers={fingers} />}<SeveralBar />
     </div>
     <Transport p={p} tools={wide && <ViewTools scale={k} />} />

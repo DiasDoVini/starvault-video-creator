@@ -19,7 +19,7 @@ const lost = (a: { w: number; h: number }, w: number, h: number) => { const r = 
 /** Footage that would lose more of its picture in the new shape than it does now. Scene backgrounds and overlays are not footage. */
 export function croppedFootage(p: Project, look: Look, w: number, h: number): Clip[] {
   return p.tracks.filter(t => t.kind === 'visual').flatMap(t => t.clips).filter(c => {
-    if ((c.type !== 'video' && c.type !== 'image') || c.tpl || c.fit !== 'cover' || c.blend !== 'source-over' || c.opacity < 0.99 || c.filters.blur || c.w < p.width * 0.98 || c.h < p.height * 0.98) return false
+    if ((c.type !== 'video' && c.type !== 'image') || c.tpl || c.chroma || c.mask || c.fit !== 'cover' || c.blend !== 'source-over' || c.opacity < 0.99 || c.filters.blur || c.w < p.width * 0.98 || c.h < p.height * 0.98) return false
     const a = look(c.asset)
     if (!a?.w || !a.h || a.alpha) return false
     const then = lost({ w: a.w, h: a.h }, w, h)
