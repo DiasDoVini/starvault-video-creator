@@ -6,6 +6,7 @@ import { itemFacts, nameOf, tr, useLang } from '../i18n'
 import { clipEnd, defaultText, fmtTime, insertClip, newProject, parseSrt, patchClip, projectDuration, newClip, addTrack } from '../model/ops'
 import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
 import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
+import { samples as sampleWords } from '../model/variants'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { Icon, IconButton, oops, toast } from './bits'
@@ -102,6 +103,7 @@ const TEXTS: { en: string; pt: string; style: Partial<NonNullable<Clip['text']>>
   { en: 'Small label', pt: 'Rótulo pequeno', style: { font: 'Orbitron', size: 40, weight: 600, color: '#d9ccff', spacing: 2 } },
   { en: 'Plain sentence', pt: 'Frase simples', style: { font: 'Saira', size: 56, weight: 700, upper: false, strokeWidth: 7, lineHeight: 1.1 } },
 ]
+sampleWords.push(...TEXTS.map(t => [t.en, t.pt] as [string, string]))
 
 export function Library() {
   const [tab, setTab] = useState<Tab>('scenes'), [cat, setCat] = useState(''), [hero, setHero] = useState(''), [kind, setKind] = useState(''), [q, setQ] = useState(''), query = useDeferredValue(q.trim())

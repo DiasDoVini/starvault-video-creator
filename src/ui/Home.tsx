@@ -9,6 +9,7 @@ import { db, type ProjectRow } from '../store/db'
 import { addProject, closeProject, createProject, openProject } from '../store/editor'
 import { KIT, deleteMedia, loadLibrary, packProject, unpackProject, usedMedia, useLibrary } from '../store/library'
 import { TemplateThumb, addTemplate } from './Library'
+import { CopyDialog } from './Variants'
 import { Dialog, Icon, Menu, SlotFrame, oops, toast } from './bits'
 
 export const go = (hash: string) => { location.hash = hash }
@@ -102,7 +103,7 @@ export function Home({ at }: { at?: string }) {
 }
 
 function ProjectCard({ row, onChange, onDelete }: { row: ProjectRow; onChange: () => void; onDelete: () => void }) {
-  const p = row.project, [url, setUrl] = useState(''), [naming, setNaming] = useState(false)
+  const p = row.project, [url, setUrl] = useState(''), [naming, setNaming] = useState(false), [copies, setCopies] = useState<'' | 'sizes' | 'language'>('')
   useEffect(() => { if (!row.cover) return; const u = URL.createObjectURL(row.cover); setUrl(u); return () => URL.revokeObjectURL(u) }, [row.cover])
   const rename = async (name: string) => { setNaming(false); if (name.trim() && name !== p.name) { await db.saveProject({ ...row, project: { ...p, name: name.trim().slice(0, 120) } }); onChange() } }
   return <li className="project">
@@ -111,9 +112,12 @@ function ProjectCard({ row, onChange, onDelete }: { row: ProjectRow; onChange: (
       <Menu label={tr(`Options for ${p.name}`, `Opções de ${p.name}`)} items={[
         { label: tr('Rename', 'Renomear'), run: () => setNaming(true) },
         { label: tr('Duplicate', 'Duplicar'), run: () => { const id = uid('p'); db.saveProject({ id, cover: row.cover, project: { ...p, id, name: tr(`${p.name} (copy)`, `${p.name} (cópia)`), updated: Date.now() } }).then(onChange).catch(oops) } },
+        { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') },
+        { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') },
         { label: tr('Save as file', 'Salvar como arquivo'), run: () => { loadLibrary().then(() => packProject(p)).then(b => download(b, fileName(p, 'starvault'))).catch(oops) } },
         { label: tr('Delete', 'Excluir'), bad: true, run: onDelete },
       ]} /></div>
+    {copies && <CopyDialog kind={copies} project={p} onMade={onChange} onClose={() => setCopies('')} />}
   </li>
 }
 

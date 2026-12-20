@@ -102,6 +102,15 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; bord
 .choice { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px }
 .choice .btn { justify-content: space-between }
 .choice small { color: var(--mute) }
+.variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px }
+.variant { position: relative; display: grid; align-content: start; justify-items: center; padding: 10px 8px 12px; text-align: center; background: var(--night); border: 1px solid var(--line); border-radius: 6px; cursor: pointer }
+.variant:hover { border-color: var(--violet-hi) } .variant:has(:checked) { background: var(--raise); border-color: var(--violet-hi) } .variant:has(:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px }
+.variant input { position: absolute; left: 8px; top: 8px; z-index: 1; width: 20px; height: 20px; margin: 0; accent-color: var(--violet) } .variant input:focus-visible { outline: 0 }
+.variant strong { margin-top: 10px; font-weight: 600; line-height: 1.2 } .variant small, .variant-made small { color: var(--mute); font-size: 12.5px }
+.variant-pic { display: grid; place-items: center; width: 100%; height: clamp(130px, 30vh, 230px) } .variant-pic img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0 } .variant-pic i { display: block; max-width: 100%; max-height: 100%; border: 1px dashed var(--line2) }
+.variant-fit { display: grid; gap: 8px; justify-items: start } .variant-fit > span { font-weight: 600 } .variant-lang { justify-self: start }
+.variant-made { display: grid; gap: 8px } .variant-made li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--raise); border-radius: 4px } .variant-made span { min-width: 0 } .variant-made strong { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.variant-left summary { cursor: pointer; padding: 6px 0; font-weight: 600 } .variant-left ul { max-height: 24vh; overflow-y: auto; display: grid; gap: 4px } .variant-left li { padding: 6px 10px; background: var(--night); border-radius: 3px; overflow-wrap: anywhere }
 .result { width: 100%; max-height: 46dvh; object-fit: contain; background: #000 }
 .result.checker { background: repeating-conic-gradient(#2a2148 0 25%, #1a1333 0 50%) 0 0/20px 20px }
 .progress { position: relative; height: 34px; background: var(--void); border: 1px solid var(--line); overflow: hidden }
@@ -496,6 +505,7 @@ button.lane-head { display: grid; place-items: center; align-content: center; ga
   .projects, .scene-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px }
 }
 @media (max-width: 480px) {
+  .project .menu-list { min-width: 0; width: calc(50vw - 24px) }
   [data-wide] { display: none } [data-narrow] { display: inline }
   .tl-tools .zoom { display: none }
   .site-head { padding-block: 10px; gap: 12px; flex-wrap: nowrap } .brand span { display: none } .brand img { height: 17px } .site-head nav { gap: 16px; font-size: 14.5px; white-space: nowrap } .site-head nav a, .lang { padding-block: 10px } .site-head nav a[aria-current] { display: none }

@@ -6,6 +6,7 @@ import {
 import { TEMPLATES, applyTemplate } from './model/templates'
 import { FORMATS } from './model/types'
 import type { Asset, Clip, ClipType, Ease, KeyProp, Project } from './model/types'
+import { makeFormats, makeLanguage, sourceProject } from './store/copies'
 import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
 import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
@@ -131,6 +132,15 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
     if (r === 'busy') throw new Error('That project is open in another tab. Pass takeover: true to move it here')
     location.hash = `#/edit/${q.id}`
     return describe(current())
+  },
+  make_formats: async q => {
+    const { p, made } = await makeFormats(await sourceProject(q.project), q.formats, q.footage === 'crop' ? 'crop' : 'whole')
+    return { from: p.id, projects: made.map(m => ({ id: m.id, name: m.name, width: m.width, height: m.height })), note: 'The original is unchanged and still open. Use open_project to look at a copy' }
+  },
+  translate_project: async q => {
+    if (q.to !== 'en' && q.to !== 'pt') throw new Error('to must be en or pt')
+    const { project: p, changed, left } = await makeLanguage(await sourceProject(q.project), q.to)
+    return { id: p.id, name: p.name, textsChanged: changed, leftToTranslate: left, note: 'Texts the person wrote are not translated. Open the copy with open_project and change each text in leftToTranslate with update_clip' }
   },
   get_project: () => describe(current()),
   get_clip: q => { const p = current(), { clip, track } = need(p, q.id); return { track: track.id, ...(round(clip) as P) } },
