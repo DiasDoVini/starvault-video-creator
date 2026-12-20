@@ -2,6 +2,7 @@
 import { LOGO_SLOT } from './brand'
 import { insertClip, newProject, projectDuration, resizeProject, structuredCloneSafe, uid } from './ops'
 import { readLine } from './scene-patch'
+import { relayBoards } from './tactics'
 import { EM, TEMPLATES, applyTemplate, updateScene, type TemplateLibrary } from './templates'
 import { FORMATS, ITEM_KINDS, type Asset, type Clip, type Project, type TextStyle, type Track } from './types'
 
@@ -125,7 +126,7 @@ export const copyName = (name: string, what: string) => { const base = name.repl
 export function toFormat(p: Project, lib: TemplateLibrary, look: Look, w: number, h: number, footage: Footage = 'whole'): Project {
   const out = structuredCloneSafe(p), whole = footage === 'whole' ? new Set(croppedFootage(p, look, w, h).map(c => c.id)) : new Set<string>()
   resizeProject(out, w, h)
-  if (w * p.height !== h * p.width) { const scenes = relayout(out, p, lib); growText(out, p, scenes) }
+  if (w * p.height !== h * p.width) { const scenes = relayout(out, p, lib), boards = relayBoards(out, p); growText(out, p, new Set([...scenes, ...boards])) }
   backdrops(out, whole)
   return out
 }

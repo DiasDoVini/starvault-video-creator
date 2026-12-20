@@ -16,6 +16,7 @@ import { Inspector } from './Inspector'
 import { Library, addAsset, importFiles } from './Library'
 import { SlotHost, dropOnSlot } from './Slots'
 import { Stage } from './Stage'
+import { TacticsPanel, useTactics } from './Tactics'
 import { Timeline, rows } from './Timeline'
 import { CopyDialog } from './Variants'
 import { copy, duplicate, nudge, paste, pickClip, remove, split } from './act'
@@ -46,6 +47,7 @@ function keys(e: KeyboardEvent) {
 const pasted = (e: ClipboardEvent) => { if (!useEditor.getState().project || typing(e)) return; const f = [...(e.clipboardData?.files ?? [])]; e.preventDefault(); if (f.length) void importFiles(f, {}); else paste() }
 
 export function Editor({ id }: { id: string }) {
+  const board = useTactics(s => !!s.group)
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'busy'>('loading'), p = useEditor(s => s.project), stolen = useEditor(s => s.stolen), [out, setOut] = useState(false), [post, setPost] = useState(false), [drop, setDrop] = useState(false), pane = useEditor(s => s.pane), picked = useEditor(s => s.selection.length > 0), phone = usePhone(), typingBox = useKeyboard(), [low, setLow] = useState(() => ({ stage: 40, sheet: innerHeight < 700 ? 46 : 54 })), [tall, setTall] = useState(() => Number(localStorage.getItem('starvault-timeline')) || 250), ready = useLibrary(s => s.ready)
   const open = (steal: boolean) => { setState('loading'); openProject(id, steal).then(setState).catch(e => { oops(e); setState('missing') }) }
   useEffect(() => {
@@ -76,6 +78,7 @@ export function Editor({ id }: { id: string }) {
     {image && <Layers p={p} />}
     {phone && <><i className="low-grip" onPointerDown={split} />
       <nav className="panes" aria-label={tr('Editor panels', 'Painéis do editor')}>{([['library', tr('Add', 'Adicionar'), 'plus'], ['stage', image ? tr('Layers', 'Camadas') : tr('Timeline', 'Linha do tempo'), image ? 'layers' : 'film'], ['inspector', tr('Adjust', 'Ajustar'), 'sliders']] as const).map(([k, l, i]) => <button type="button" key={k} aria-pressed={pane === k} onClick={() => show(k)}><span className="pane-icon"><Icon name={i} />{k === 'inspector' && picked && <i className="dot" />}</span>{l}</button>)}</nav></>}
+    {board && <TacticsPanel p={p} />}
     {drop && <div className="drop"><strong>{tr('Drop to import', 'Solte para importar')}</strong></div>}
     {out && <ExportDialog onClose={() => setOut(false)} />}
     {post && <Publish onClose={() => setPost(false)} />}

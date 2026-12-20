@@ -142,6 +142,9 @@ const textStyle = z.object({
   text: z.string(), font: z.enum(['Teko', 'Orbitron', 'Saira', 'Impact', 'Arial']), size: z.number(), weight: z.number(), italic: z.boolean(), upper: z.boolean(), color, color2: color.describe('Second colour for a vertical gradient'),
   align: z.enum(['left', 'center', 'right']), spacing: z.number(), lineHeight: z.number(), stroke: color, strokeWidth: z.number(), glow: color, glowSize: z.number(), bg: color, bgShape: z.enum(['none', 'box', 'slant', 'notch']), bgPad: z.number(), perLine: z.boolean(),
 }).partial()
+const point = z.tuple([z.number(), z.number()]), routeLook = {
+  curve: z.boolean().describe('Smooth line through the points'), arrow: z.enum(['none', 'end', 'both']), dash: z.boolean(), draw: z.number().min(0).max(60).describe('Seconds the line takes to draw itself. 0 shows it at once'), delay: z.number().describe('Seconds before it begins to draw'), label: z.string().max(24).describe('A number or short word on the line'),
+}
 const clipFields = {
   name: z.string(), start: sec('Seconds on the timeline'), duration: z.number().positive(), in: sec('Seconds to skip at the start of the source'), speed: z.number().min(0.1).max(8), loop: z.boolean(),
   x: z.number().describe('Centre, in canvas pixels from the left'), y: z.number().describe('Centre, in canvas pixels from the top'), w: z.number(), h: z.number(), scale: z.number(), rotation: z.number().describe('Degrees'), opacity: z.number().min(0).max(1),
@@ -151,7 +154,7 @@ const clipFields = {
   border: color, borderWidth: z.number(), glow: color.describe('Outline glow that follows the shape of a cutout'), glowSize: z.number(), animIn: anim, animOut: anim,
   transition: z.object({ type: z.enum(['none', 'fade', 'slide', 'push', 'wipe', 'diamond', 'zoom', 'glitch', 'flash', 'clash']), dur: z.number().min(0).max(10).optional() }).describe('Over the cut with the previous clip on the same track'),
   volume: z.number().min(0).max(1), fadeIn: z.number(), fadeOut: z.number(), voice: z.boolean().describe('This sound is a narration: the other sounds go down while it has voice'), text: textStyle,
-  shape: z.object({ kind: z.enum(['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line']), fill: color, fill2: color, stroke: color, strokeWidth: z.number() }).partial(),
+  shape: z.object({ kind: z.enum(['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line', 'route']), fill: color, fill2: color, stroke: color, strokeWidth: z.number(), route: z.object({ points: z.array(point).min(2).max(200).describe('From 0 to 1 inside the box of the clip'), ...routeLook }).partial().describe('Only for kind route. add_arrow is easier') }).partial(),
   keys: z.object({ x: z.array(key), y: z.array(key), scale: z.array(key), rotation: z.array(key), opacity: z.array(key) }).partial().describe('Keyframes. They replace the plain value'),
 }
 const clipPatch = z.object(clipFields).partial()
@@ -167,7 +170,8 @@ const GUIDE = `# Starvault Video Creator for agents
 **Motion.** animIn and animOut for overlays. "slide-right" means the clip travels to the right. transition works on the cut between neighbours on one track: "diamond" and "clash" are the Starvault ones. For a zoom on the action, keyframe scale from 1 to 1.3 and move x and y to keep the target on screen.
 **Sound.** Kit effects are in category "sfx". Gameplay clips have game audio: lower it to about 0.3 under a voice. There is no music in the kit. For a narration file, set voice: true on its clip and every other sound goes down by itself while it talks. set_project ducking says how much.
 **Vertical safety.** In 1080×1920, TikTok and Shorts cover the bottom 20% and the right 12%. Keep text between y 200 and y 1500.
-**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, apply_brand, set_project, add_captions, set_marks, highlight_cut, fill_slot. Give a step "as": "name" and later steps can use "$name" as an id.
+**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, apply_brand, add_arrow, build_board, set_project, add_captions, set_marks, highlight_cut, fill_slot. Give a step "as": "name" and later steps can use "$name" as an id.
+**Arrows and plays.** add_arrow points at something, or draws a way that draws itself. build_board explains a play over the official map, step by step: say where each hero starts and what moves in each step, and it makes the clips. Places on a board go from 0 to 1 over the map. The base at the top right is lit red and the one at the bottom left is lit blue. Change a board with build_board and its id, not clip by clip.
 **Check.** render_frame with several times returns one contact sheet. Look at the start, the middle of every animation and each cut.`
 
 tool('guide', 'How the canvas, layers, text, motion and colours work, with the Starvault style. Read once before the first edit.', {}, READ, async () => text(GUIDE))
@@ -222,6 +226,18 @@ pass('remove_clips', 'Deletes clips. ripple closes the gap. It can be undone.', 
 pass('add_track', 'Adds an empty track on top.', { kind: z.enum(['visual', 'audio']), name: z.string().optional() })
 pass('update_track', 'Renames, mutes, hides, locks or reorders a track.', { id: z.string(), name: z.string().optional(), muted: z.boolean().optional(), hidden: z.boolean().optional(), locked: z.boolean().optional(), layer: z.number().int().optional().describe('0 is the bottom') })
 pass('remove_track', 'Deletes a track and its clips. It can be undone.', { id: z.string() }, { ...WRITE, destructiveHint: true })
+pass('add_arrow', 'Adds an arrow or a route that draws itself. Good for pointing at something in a tutorial.', { from: point.optional().describe('[x, y] in canvas pixels'), to: point.optional().describe('[x, y] in canvas pixels, where the arrowhead is'), points: z.array(point).min(2).max(200).optional().describe('Instead of from and to, for a way with turns'), color: color.optional(), edge: color.optional().describe('Dark edge that keeps it visible over any picture'), width: z.number().optional().describe('Thickness in pixels'), start: sec('Seconds on the timeline').optional(), duration: z.number().positive().optional(), name: z.string().optional(), track: z.string().optional(), ...z.object(routeLook).partial().shape })
+const side = z.enum(['chaos', 'order', 'neutral']).describe('chaos is red, order is blue, neutral is gold'), part = z.number().min(0).max(1)
+pass('build_board', 'Makes a tactical board: the map, hero portraits as tokens, and steps with ways, arrows, zones and labels that play one after the other. Give id to change a board: tokens and steps replace the old ones, the rest stays. Returns the id of the board.', {
+  id: z.string().optional().describe('Of a board that exists, from get_board'), start: sec('Seconds on the timeline, for a new board').optional(), map: z.string().optional().describe('kit:map-top, the official map, when left out. Or an imported image'), size: z.number().min(0.03).max(0.2).optional().describe('Width of the portraits, as a part of the map'), keep: z.boolean().optional().describe('What earlier steps drew stays, faded. True when left out'),
+  tokens: z.array(z.object({ id: z.string().optional(), hero: z.string(), side, x: part, y: part })).max(24).optional().describe('Where each hero starts. x and y go from 0 to 1 over the map'),
+  steps: z.array(z.object({
+    text: z.string().optional().describe('A short sentence shown during the step'), dur: z.number().min(0.5).max(60).optional().describe('Seconds. 3 when left out'),
+    lines: z.array(z.object({ token: z.string().optional().describe('Hero or token id that walks this way. Leave out for a plain arrow'), points: z.array(point).min(1).max(200).describe('From 0 to 1 over the map. With a token the first point can be left out: it always starts where the token is'), side: side.optional(), curve: z.boolean().optional(), dash: z.boolean().optional() })).optional(),
+    zones: z.array(z.object({ side: side.optional(), kind: z.enum(['ellipse', 'rect']).optional(), x: part, y: part, w: part, h: part })).optional(), labels: z.array(z.object({ side: side.optional(), x: part, y: part, text: z.string() })).optional(),
+  })).min(1).max(12).optional(),
+})
+pass('get_board', 'The tactical boards of the open project: tokens, steps, and where the map is on the canvas.', {}, READ)
 pass('add_captions', 'Adds subtitles on their own track, from SRT text or a list.', { srt: z.string().optional(), captions: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })).optional(), style: clipPatch.optional() })
 pass('set_marks', 'Marks the best moments on the timeline. Replaces the marks that are there. get_project lists them.', { times: z.array(z.number().min(0)).max(500).describe('Timeline seconds. Empty to remove every mark') })
 pass('highlight_cut', 'Keeps only the seconds around each mark and joins the parts, as one undo step. If other layers have clips it stops and lists them, so the person can choose.', {

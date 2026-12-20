@@ -242,7 +242,7 @@ export const TEMPLATES: Template[] = [
 
 export const EM: Record<string, number> = { Teko: 0.47, Orbitron: 0.86, Saira: 0.58, Impact: 0.55, Arial: 0.66 }
 /** Shrinks a size until the longest word fits the box and the text needs no more than the given lines. An estimate, so it works without a canvas. */
-function fitSize(text: string, size: number, w: number, st: Partial<TextStyle>, lines = 0) {
+export function fitSize(text: string, size: number, w: number, st: Partial<TextStyle>, lines = 0) {
   const word = Math.max(...text.split(/\s+/).map(t => t.length)), need = lines ? Math.max(word, text.length / (lines > 1 ? lines * 0.8 : 1)) : word
   const room = w - 2 * (st.strokeWidth ?? 0) - (st.bgShape && st.bgShape !== 'none' ? 2 * (st.bgPad ?? 24) + size * 0.4 : 0)
   return Math.max(size * 0.35, Math.min(size, room / (need * EM[st.font ?? 'Teko'] + 1e-6)))

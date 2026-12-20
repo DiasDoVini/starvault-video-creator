@@ -7,7 +7,7 @@ export interface Key { t: number; v: number; ease?: Ease }
 export const ANIMS = ['none', 'fade', 'slide-left', 'slide-right', 'slide-up', 'slide-down', 'zoom', 'pop', 'wipe', 'blur', 'glitch'] as const
 export const TRANSITIONS = ['none', 'fade', 'slide', 'push', 'wipe', 'diamond', 'zoom', 'glitch', 'flash', 'clash'] as const
 export const FONTS = ['Teko', 'Orbitron', 'Saira', 'Impact', 'Arial'] as const
-export const SHAPES = ['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line'] as const
+export const SHAPES = ['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line', 'route'] as const
 export const BLENDS = ['source-over', 'screen', 'lighter', 'multiply', 'overlay', 'soft-light', 'color-dodge'] as const
 export interface Anim { type: (typeof ANIMS)[number]; dur: number }
 export interface Transition { type: (typeof TRANSITIONS)[number]; dur: number }
@@ -19,7 +19,16 @@ export interface TextStyle {
   stroke: string; strokeWidth: number; glow: string; glowSize: number
   bg: string; bgShape: 'none' | 'box' | 'slant' | 'notch'; bgPad: number; perLine: boolean
 }
-export interface ShapeStyle { kind: (typeof SHAPES)[number]; fill: string; fill2: string; stroke: string; strokeWidth: number }
+/** An arrow or a route. The points go from 0 to 1 inside the box of the clip. */
+export interface Route {
+  points: [number, number][]; curve: boolean; arrow: 'none' | 'end' | 'both'; dash: boolean
+  /** Seconds the line takes to draw itself (0: it is already there), and seconds it waits before that. */
+  draw: number; delay: number
+  /** A number or a short word on the line. */
+  label: string
+}
+/** In a route the fill is the colour of the line, stroke its dark edge and strokeWidth how thick it is. */
+export interface ShapeStyle { kind: (typeof SHAPES)[number]; fill: string; fill2: string; stroke: string; strokeWidth: number; route?: Route }
 
 export interface Clip {
   id: string; type: ClipType; name: string
@@ -50,6 +59,23 @@ export interface Clip {
   group?: string
   /** Which template made this clip, which piece of it this is, and the choices it was made with. */
   tpl?: { id: string; i: number; v: Record<string, string> }
+  /** The play of a tactical board. Only on its map. */
+  board?: Board
+}
+/* A tactical board. Places go from 0 to 1 over the map, so the same play fits every size. */
+export type Side = 'chaos' | 'order' | 'neutral'
+export interface BoardToken { id: string; hero: string; side: Side; x: number; y: number }
+/** An arrow. With a token it is the way that token walks. */
+export interface BoardLine { id: string; token?: string; side: Side; points: [number, number][]; curve: boolean; dash: boolean }
+export interface BoardZone { id: string; side: Side; kind: 'ellipse' | 'rect'; x: number; y: number; w: number; h: number }
+export interface BoardLabel { id: string; side: Side; x: number; y: number; text: string }
+export interface BoardStep { id: string; text: string; dur: number; lines: BoardLine[]; zones: BoardZone[]; labels: BoardLabel[] }
+export interface Board {
+  /** Width of a portrait, as a part of the shorter side of the map. */
+  size: number
+  /** What earlier steps drew stays, faded. */
+  keep: boolean
+  tokens: BoardToken[]; steps: BoardStep[]
 }
 export interface Track { id: string; name: string; kind: 'visual' | 'audio'; muted: boolean; hidden: boolean; locked: boolean; clips: Clip[] }
 /** What the person wrote for publishing. A missing field follows the draft made from the project. */

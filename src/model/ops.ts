@@ -1,3 +1,5 @@
+import { hubs, readBoard } from './board'
+import { LINE, readRoute } from './route'
 import { ANIMS, BLENDS, FONTS, SHAPES, TRANSITIONS } from './types'
 import type { Clip, ClipType, Ease, Filters, Key, KeyProp, Project, ShapeStyle, TextStyle, Track } from './types'
 
@@ -112,6 +114,8 @@ export function splitClip(p: Project, id: string, at: number): string | null {
   right.keys = shiftKeys(left.keys, cut)
   right.animIn = { ...right.animIn, type: 'none' }
   right.transition = { ...right.transition, type: 'none' }
+  if (right.shape?.route) right.shape.route.delay -= cut // the arrow goes on drawing from where it was
+  delete right.board
   left.duration = cut; left.fadeOut = 0
   left.animOut = { ...left.animOut, type: 'none' }
   f.track.clips.splice(f.index + 1, 0, right)
@@ -180,6 +184,7 @@ export function trimClip(p: Project, id: string, edge: 'start' | 'end', t: numbe
   c.start += d; c.duration -= d
   if (media) c.in = Math.max(0, c.in + d * c.speed)
   for (const list of Object.values(c.keys)) for (const k of list) k.t -= d
+  if (c.shape?.route) c.shape.route.delay -= d
 }
 /** Changes the speed and keeps the same piece of the source, so the clip gets longer or shorter. */
 export function setSpeed(p: Project, id: string, speed: number) {
@@ -196,10 +201,10 @@ export function setSpeed(p: Project, id: string, speed: number) {
 export function resizeProject(p: Project, w: number, h: number) {
   const ow = p.width, oh = p.height
   if (w === ow && h === oh) return
-  const k = Math.min(w / ow, h / oh)
+  const k = Math.min(w / ow, h / oh), hub = hubs(p)
   for (const c of p.tracks.flatMap(t => t.clips)) {
-    const full = c.w >= ow * 0.98 && c.h >= oh * 0.98 && c.type !== 'text'
-    const mapX = (v: number) => w / 2 + (v - ow / 2) * k, mapY = (v: number) => (v / oh) * h
+    const full = c.w >= ow * 0.98 && c.h >= oh * 0.98 && c.type !== 'text' && !hub.has(c.group ?? '')
+    const mapX = (v: number) => w / 2 + (v - ow / 2) * k, mid = hub.get(c.group ?? ''), mapY = (v: number) => (mid === undefined ? (v / oh) * h : (mid / oh) * h + (v - mid) * k) // a tactical board keeps its proportions
     c.x = full ? w / 2 + (c.x - ow / 2) * (w / ow) : mapX(c.x); c.y = mapY(c.y)
     if (full) { c.w = w; c.h = h } else { c.w *= k; c.h *= k }
     c.radius *= k; c.borderWidth *= k; c.glowSize *= k
@@ -277,6 +282,8 @@ export function patchClip(c: Clip, raw: unknown): Clip {
   if (slot && (c.type === 'video' || c.type === 'image')) n.slot = slot
   const t = obj(p.tpl), tpl = typeof t.id === 'string' && Number.isInteger(t.i) ? { id: t.id.slice(0, 40), i: t.i as number, v: Object.fromEntries(Object.entries(obj(t.v)).filter(e => typeof e[1] === 'string').slice(0, 20).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 400)])) } : c.tpl
   if (tpl) n.tpl = tpl
+  const board = p.board === undefined ? c.board : readBoard(p.board)
+  if (board) n.board = board
   if (c.type === 'text') {
     const d = c.text ?? defaultText()
     n.text = {
@@ -289,6 +296,7 @@ export function patchClip(c: Clip, raw: unknown): Clip {
   if (c.type === 'shape') {
     const d = c.shape ?? defaultShape()
     n.shape = { kind: one(sh.kind, SHAPES, d.kind), fill: color(sh.fill, d.fill), fill2: color(sh.fill2, d.fill2), stroke: color(sh.stroke, d.stroke), strokeWidth: num(sh.strokeWidth, d.strokeWidth, 0, 500) }
+    if (n.shape.kind === 'route') { n.shape.route = readRoute(sh.route, d.route); n.shape.strokeWidth ||= LINE }
   }
   return n
 }
