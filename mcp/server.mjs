@@ -150,7 +150,7 @@ const clipFields = {
   filters: z.object({ brightness: z.number(), contrast: z.number(), saturation: z.number(), hue: z.number(), blur: z.number() }).partial().describe('1 is neutral for brightness, contrast and saturation'),
   border: color, borderWidth: z.number(), glow: color.describe('Outline glow that follows the shape of a cutout'), glowSize: z.number(), animIn: anim, animOut: anim,
   transition: z.object({ type: z.enum(['none', 'fade', 'slide', 'push', 'wipe', 'diamond', 'zoom', 'glitch', 'flash', 'clash']), dur: z.number().min(0).max(10).optional() }).describe('Over the cut with the previous clip on the same track'),
-  volume: z.number().min(0).max(1), fadeIn: z.number(), fadeOut: z.number(), text: textStyle,
+  volume: z.number().min(0).max(1), fadeIn: z.number(), fadeOut: z.number(), voice: z.boolean().describe('This sound is a narration: the other sounds go down while it has voice'), text: textStyle,
   shape: z.object({ kind: z.enum(['rect', 'ellipse', 'diamond', 'slant', 'notch', 'hex', 'line']), fill: color, fill2: color, stroke: color, strokeWidth: z.number() }).partial(),
   keys: z.object({ x: z.array(key), y: z.array(key), scale: z.array(key), rotation: z.array(key), opacity: z.array(key) }).partial().describe('Keyframes. They replace the plain value'),
 }
@@ -165,9 +165,9 @@ const GUIDE = `# Starvault Video Creator for agents
 **Text.** Teko is the game's headline font, Orbitron is for small labels and numbers, Saira is for sentences. Text wraps at w and is centred on y. Style from the official shorts: Teko 700 italic, bgShape "slant", white on black, then dark text on #ffc53d.
 **Colours.** Violet #7a2bff, ink #0b0718, Order blue #1f7bff, Chaos red #e3263d, champion gold #ffc53d.
 **Motion.** animIn and animOut for overlays. "slide-right" means the clip travels to the right. transition works on the cut between neighbours on one track: "diamond" and "clash" are the Starvault ones. For a zoom on the action, keyframe scale from 1 to 1.3 and move x and y to keep the target on screen.
-**Sound.** Kit effects are in category "sfx". Gameplay clips have game audio: lower it to about 0.3 under a voice. There is no music in the kit.
+**Sound.** Kit effects are in category "sfx". Gameplay clips have game audio: lower it to about 0.3 under a voice. There is no music in the kit. For a narration file, set voice: true on its clip and every other sound goes down by itself while it talks. set_project ducking says how much.
 **Vertical safety.** In 1080×1920, TikTok and Shorts cover the bottom 20% and the right 12%. Keep text between y 200 and y 1500.
-**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, set_project, add_captions. Give a step "as": "name" and later steps can use "$name" as an id.
+**Many edits.** edit takes a list of ops: add_clip, update_clip, remove_clips, split_clip, set_keyframes, add_track, update_track, remove_track, apply_template, set_project, add_captions, set_marks, highlight_cut. Give a step "as": "name" and later steps can use "$name" as an id.
 **Check.** render_frame with several times returns one contact sheet. Look at the start, the middle of every animation and each cut.`
 
 tool('guide', 'How the canvas, layers, text, motion and colours work, with the Starvault style. Read once before the first edit.', {}, READ, async () => text(GUIDE))
@@ -198,7 +198,7 @@ pass('create_project', 'Creates a project and opens it.', { name: z.string(), fo
 pass('open_project', 'Opens a saved project.', { id: z.string(), takeover: z.boolean().optional().describe('Move it here when another tab has it open') })
 pass('get_project', 'The open project: tracks and clips, without fields that have their default value.', {}, READ)
 pass('get_clip', 'Every field of one clip.', { id: z.string() }, READ)
-pass('set_project', 'Renames the project or changes its format, size, frame rate or background. Clips are re-fitted to a new size.', { name: z.string().optional(), format: z.string().optional(), width: z.number().optional(), height: z.number().optional(), fps: z.number().optional(), background: z.string().optional() })
+pass('set_project', 'Renames the project or changes its format, size, frame rate or background. Clips are re-fitted to a new size.', { name: z.string().optional(), format: z.string().optional(), width: z.number().optional(), height: z.number().optional(), fps: z.number().optional(), background: z.string().optional(), ducking: z.number().min(0).max(1).optional().describe('How much other sounds go down under clips with voice: true. 0 is off, 0.7 is the default') })
 pass('apply_template', 'Adds a ready-made scene as normal, editable clips. The params are in list_templates. Add lang: "pt" for official descriptions in Portuguese.', { template: z.string(), start: z.number().min(0).optional(), duration: z.number().optional(), params: z.record(z.string(), z.string()).optional() })
 pass('add_clip', 'Adds a video, image, sound, text or shape.', newClip)
 pass('update_clip', 'Changes any field of a clip, including its time and track.', { id: z.string(), track: z.string().optional(), patch: clipPatch })
@@ -209,6 +209,11 @@ pass('add_track', 'Adds an empty track on top.', { kind: z.enum(['visual', 'audi
 pass('update_track', 'Renames, mutes, hides, locks or reorders a track.', { id: z.string(), name: z.string().optional(), muted: z.boolean().optional(), hidden: z.boolean().optional(), locked: z.boolean().optional(), layer: z.number().int().optional().describe('0 is the bottom') })
 pass('remove_track', 'Deletes a track and its clips. It can be undone.', { id: z.string() }, { ...WRITE, destructiveHint: true })
 pass('add_captions', 'Adds subtitles on their own track, from SRT text or a list.', { srt: z.string().optional(), captions: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })).optional(), style: clipPatch.optional() })
+pass('set_marks', 'Marks the best moments on the timeline. Replaces the marks that are there. get_project lists them.', { times: z.array(z.number().min(0)).max(500).describe('Timeline seconds. Empty to remove every mark') })
+pass('highlight_cut', 'Keeps only the seconds around each mark and joins the parts, as one undo step. If other layers have clips it stops and lists them, so the person can choose.', {
+  before: z.number().min(0).max(60).optional().describe('Seconds kept before each mark, 4 by default'), after: z.number().min(0).max(60).optional().describe('Seconds kept after each mark, 2 by default'),
+  tracks: z.union([z.literal('all'), z.array(z.string())]).optional().describe('Other layers to cut in the same places, so they stay in sync. Layers left out are not cut and only stop at the new end'),
+}, { ...WRITE, destructiveHint: true })
 pass('edit', 'Runs several changes as one undo step. If a step fails nothing changes.', { ops: z.array(z.object({ op: z.string(), as: z.string().optional() }).catchall(z.any())).min(1).max(200).describe('Example: [{"op":"add_clip","asset":"kit:jumppad","as":"a"},{"op":"update_clip","id":"$a","patch":{"volume":0.3}}]') })
 pass('undo', 'Undoes the last change.', {})
 pass('redo', 'Redoes the last undone change.', {})

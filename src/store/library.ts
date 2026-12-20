@@ -65,7 +65,7 @@ async function describe(file: Blob, type: Asset['type']): Promise<{ meta: Partia
     if (type === 'audio') {
       if (!audio || !(await audio.canDecode())) throw new Error('This browser cannot decode that audio')
       // loudness outline, good enough for the timeline; long files are sampled
-      const n = Math.min(400, Math.max(40, Math.round(duration * 8))), peaks: number[] = []
+      const n = Math.min(2400, Math.max(40, Math.round(duration * 8))), peaks: number[] = []
       for await (const w of new AudioBufferSink(audio).buffersAtTimestamps(Array.from({ length: n }, (_, i) => (i / n) * duration))) {
         const d = w?.buffer.getChannelData(0); let m = 0
         if (d) for (let i = 0; i < d.length; i += 4) m = Math.max(m, Math.abs(d[i]))

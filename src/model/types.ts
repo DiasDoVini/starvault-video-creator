@@ -41,6 +41,8 @@ export interface Clip {
   transition: Transition
   keys: Partial<Record<KeyProp, Key[]>>
   volume: number; fadeIn: number; fadeOut: number
+  /** A narration: the other sounds go down while it has voice. */
+  voice?: boolean
   text?: TextStyle; shape?: ShapeStyle
   /** Clips that came from the same template. */
   group?: string
@@ -48,11 +50,16 @@ export interface Clip {
   tpl?: { id: string; i: number; v: Record<string, string> }
 }
 export interface Track { id: string; name: string; kind: 'visual' | 'audio'; muted: boolean; hidden: boolean; locked: boolean; clips: Clip[] }
+export interface Mark { id: string; t: number }
 export interface Project {
   id: string; name: string; kind: 'video' | 'image'
   width: number; height: number; fps: number; background: string
   /** First track is the bottom layer. */
   tracks: Track[]
+  /** Moments marked during playback, in timeline seconds. */
+  marks?: Mark[]
+  /** How much other sounds go down under a narration, from 0 to 1. */
+  duck?: number
   created: number; updated: number
 }
 
