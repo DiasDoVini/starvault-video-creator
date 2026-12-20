@@ -18,9 +18,13 @@ export function imageFor(ref: string | undefined, ready?: () => void): HTMLImage
 }
 
 interface Media { el: HTMLMediaElement; src: string; used: number; silent?: boolean }
+/** The most pixels a zoomed preview paints. */
+const MOST = 2560 * 1440
 class Player {
   private canvas: HTMLCanvasElement | null = null
   private media = new Map<string, Media>()
+  /** The part of the canvas that is on screen, in fractions of it. */
+  private seen = { x: 0, y: 0, w: 1, h: 1 }
   private raf = 0; private base = 0; private began = 0; private queued = false
 
   constructor() {
@@ -33,6 +37,7 @@ class Player {
     void loadFonts().then(() => this.invalidate())
   }
   attach(canvas: HTMLCanvasElement | null) { this.canvas = canvas; this.invalidate() }
+  look(seen: { x: number; y: number; w: number; h: number }) { this.seen = seen; this.invalidate() }
   invalidate = () => {
     if (this.queued || usePlayback.getState().playing) return
     this.queued = true
@@ -116,10 +121,13 @@ class Player {
   private paint(p: Project, t: number) {
     const cv = this.canvas
     if (!cv) return
-    const rect = cv.getBoundingClientRect(), want = Math.round(Math.min(p.width, Math.max(320, rect.width * Math.min(devicePixelRatio, 2)))), wh = Math.round((want * p.height) / p.width)
+    // zoomed in, the canvas only covers what can be seen, so it stays sharp without growing. It moves together with its picture
+    const v = this.seen, all = v.w === 1 && v.h === 1, W = v.w * p.width, H = v.h * p.height
+    for (const [k, n] of [['left', v.x], ['top', v.y], ['width', v.w], ['height', v.h]] as const) cv.style[k] = `${n * 100}%`
+    const rect = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2), want = Math.round(all ? Math.min(p.width, Math.max(320, rect.width * dpr)) : Math.max(1, rect.width * Math.min(dpr, Math.sqrt(MOST / Math.max(1, rect.width * rect.height))))), wh = Math.max(1, Math.round((want * H) / W))
     if (cv.width !== want || cv.height !== wh) { cv.width = want; cv.height = wh }
-    const ctx = cv.getContext('2d')!
-    ctx.setTransform(cv.width / p.width, 0, 0, cv.height / p.height, 0, 0)
+    const ctx = cv.getContext('2d')!, sx = cv.width / W, sy = cv.height / H
+    ctx.setTransform(sx, 0, 0, sy, -v.x * p.width * sx, -v.y * p.height * sy)
     // the very end shows the last frame instead of an empty canvas
     const dur = projectDuration(p)
     drawFrame(ctx, p, dur && t >= dur ? dur - 0.001 : t, this.frame)

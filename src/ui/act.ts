@@ -3,6 +3,9 @@ import { clipEnd, findClip, insertClip, removeClips, splitClip, structuredCloneS
 import type { Clip, Project } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { getAsset } from '../store/library'
+import { mates, shift } from './arrange'
+
+export { shift }
 
 export const current = () => useEditor.getState().project
 const chosen = () => { const { project: p, selection } = useEditor.getState(); return p ? selection.map(id => findClip(p, id)).filter(f => !!f) : [] }
@@ -11,7 +14,7 @@ export const srcDur = (c: Clip) => getAsset(c.asset)?.duration
 /** A clip that came from a template is picked with its whole scene first, and alone on the next click. */
 export function pickClip(p: Project, id: string, add: boolean) {
   const { selection } = useEditor.getState(), g = findClip(p, id)?.clip.group
-  if (add) { select(selection.includes(id) ? selection.filter(s => s !== id) : [...selection, id]); return }
+  if (add) { const m = mates(p, id); select(selection.includes(id) ? selection.filter(s => !m.includes(s)) : [...selection, ...m.filter(x => !selection.includes(x))]); return }
   if (selection.includes(id)) return
   const scene = g ? p.tracks.flatMap(t => t.clips).filter(c => c.group === g).map(c => c.id) : []
   // when one piece of this scene is already picked, go straight to the other piece
@@ -48,7 +51,6 @@ export const copy = () => { const p = current(); if (p) { const l = inOrder(p); 
 export const hasCopy = () => board.length > 0
 export function paste() { const p = current(); if (p && board.length) putIn(board, p.kind === 'image' ? 0 : usePlayback.getState().t - Math.min(...board.map(b => b.clip.start)), p.kind === 'image' ? p.width * 0.03 : 0) }
 export function duplicate() { const p = current(); if (!p) return; const l = inOrder(p); if (l.length) putIn(l, p.kind === 'image' ? 0 : Math.max(...l.map(b => clipEnd(b.clip))) - Math.min(...l.map(b => b.clip.start)), p.kind === 'image' ? p.width * 0.03 : 0) }
-export function shift(c: Clip, dx: number, dy: number) { c.x += dx; c.y += dy; c.keys.x?.forEach(k => (k.v += dx)); c.keys.y?.forEach(k => (k.v += dy)) }
 export function nudge(dx: number, dy: number) { const ids = chosen().filter(f => !f.track.locked).map(f => f.clip.id); if (ids.length) edit(p => ids.forEach(id => shift(findClip(p, id)!.clip, dx, dy)), 'nudge') }
 
 /** Follows the pointer from a pointerdown. Movement under 3 px counts as a click. Returns a way to stop early. */

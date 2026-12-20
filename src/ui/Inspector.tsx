@@ -6,6 +6,7 @@ import { ANIMS, BLENDS, FONTS, FORMATS, SHAPES, TRANSITIONS, hadId, isItem, type
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { TEMPLATES, updateScene } from '../model/templates'
 import { getAsset, refOf, useLibrary } from '../store/library'
+import { Align } from './Align'
 import { addText } from './Library'
 import { duplicate, remove, shift, srcDur } from './act'
 import { Check, Color, Dialog, Icon, IconButton, Num, Pick, Range, Section } from './bits'
@@ -74,8 +75,9 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
 
   return <>
     <header className="insp-head"><h2>{one ? (c.type === 'text' ? tr('Text', 'Texto') : c.name) : tr(`${clips.length} items`, `${clips.length} itens`)}</h2><IconButton icon="copy" label={tr('Duplicate', 'Duplicar')} onClick={duplicate} /><IconButton icon="trash" label={tr('Delete', 'Excluir')} onClick={() => remove()} /></header>
-    {scene.length > 1 && <div className="scene-bar"><Icon name="group" size={16} /><span>{tr('Part of a scene', 'Parte de uma cena')}</span>{clips.length < scene.length && <button type="button" className="link" onClick={() => select(scene.map(x => x.id))}>{tr('Select all', 'Selecionar tudo')}</button>}<button type="button" className="link" onClick={() => edit(d => { for (const x of d.tracks.flatMap(t => t.clips)) if (x.group === c.group) delete x.group })}>{tr('Ungroup', 'Desagrupar')}</button></div>}
+    {scene.length > 1 && <div className="scene-bar"><Icon name="group" size={16} /><span>{c.tpl ? tr('Part of a scene', 'Parte de uma cena') : tr('Part of a group', 'Parte de um grupo')}</span>{clips.length < scene.length && <button type="button" className="link" onClick={() => select(scene.map(x => x.id))}>{tr('Select all', 'Selecionar tudo')}</button>}<button type="button" className="link" onClick={() => edit(d => { for (const x of d.tracks.flatMap(t => t.clips)) if (x.group === c.group) delete x.group })} hidden={!one}>{tr('Ungroup', 'Desagrupar')}</button></div>}
     {scene.length > 1 && !one && <><SceneChoices list={scene} /><SceneText p={p} list={scene} /></>}
+    {!one && <Align p={p} ids={ids} />}
     {one && a?.item && <ItemInfo a={a} />}
 
     {all('text') && <Section title={tr('Text', 'Texto')}>

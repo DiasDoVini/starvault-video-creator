@@ -17,6 +17,7 @@ import { CopyDialog } from './Variants'
 import { copy, duplicate, nudge, paste, pickClip, remove, split } from './act'
 import { Icon, IconButton, Menu, oops } from './bits'
 import { useKeyboard, usePhone } from './screen'
+import { isMulti } from './view'
 
 setCoverMaker(p => renderStill(p, projectDuration(p) * 0.35, { width: p.width >= p.height ? 480 : 270, type: 'image/webp', quality: 0.8 }))
 
@@ -101,7 +102,7 @@ function Layers({ p }: { p: Project }) {
   return <section className="layers" aria-label={tr('Layers', 'Camadas')}><h2>{tr('Layers', 'Camadas')}</h2>
     {!list.length && <p className="empty">{tr('Nothing here yet. Add a scene, a hero or text from the library.', 'Nada aqui ainda. Adicione uma cena, um herói ou um texto da biblioteca.')}</p>}
     <ul>{list.map((t, i) => { const c = t.clips[0], a = getAsset(c.asset); return <li key={t.id} className={`${selection.includes(c.id) ? 'on' : ''} ${t.hidden ? 'off' : ''}`}>
-      <button type="button" className="layer" onClick={e => (e.shiftKey || e.ctrlKey || e.metaKey ? pickClip(p, c.id, true) : select([c.id]))}><span className="pic">{a?.thumb ? <img src={a.thumb} alt="" /> : <Icon name={c.type === 'text' ? 'text' : 'hero'} size={18} />}</span><span>{c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name}</span></button>
+      <button type="button" className="layer" onClick={e => (e.shiftKey || e.ctrlKey || e.metaKey || isMulti() ? pickClip(p, c.id, true) : select([c.id]))}><span className="pic">{a?.thumb ? <img src={a.thumb} alt="" /> : <Icon name={c.type === 'text' ? 'text' : 'hero'} size={18} />}</span><span>{c.type === 'text' ? c.text!.text.replace(/\n/g, ' ') : c.name}</span></button>
       <IconButton icon="up" label={tr('Bring forward', 'Trazer para frente')} disabled={!i} onClick={() => move(t.id, 1)} /><IconButton icon="down" label={tr('Send backward', 'Enviar para trás')} disabled={i === list.length - 1} onClick={() => move(t.id, -1)} />
       <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} on={t.hidden} label={t.hidden ? tr('Show', 'Mostrar') : tr('Hide', 'Ocultar')} onClick={() => edit(d => { const x = d.tracks.find(y => y.id === t.id)!; x.hidden = !x.hidden })} /><IconButton icon={t.locked ? 'lock' : 'unlock'} on={t.locked} label={t.locked ? tr('Unlock', 'Desbloquear') : tr('Lock', 'Bloquear')} onClick={() => edit(d => { const x = d.tracks.find(y => y.id === t.id)!; x.locked = !x.locked })} /></li> })}</ul></section>
 }
