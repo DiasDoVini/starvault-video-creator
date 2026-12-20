@@ -186,7 +186,7 @@ tool('open_editor', 'Opens the editor in the default browser and waits for the p
 pass('list_formats', 'Canvas presets for YouTube, TikTok, Shorts, thumbnails and banners.', {}, READ)
 pass('list_templates', 'Ready-made Starvault scenes and their parameters.', {}, READ)
 pass('list_heroes', 'Heroes, their ids and accent colours.', {}, READ)
-pass('search_assets', 'Finds kit assets and imported media. Categories: gameplay, breakdown, trailer, render, portrait, skill, item, gear, model, npc, keyart, concept, screenshot, logo, stream, sfx, user.', {
+pass('search_assets', 'Finds kit assets and imported media. Categories: gameplay, breakdown, trailer, render, portrait, skill, item, olditem (no longer in the game), gear, model, npc, keyart, concept, screenshot, logo, stream, sfx, user. Items come with the official type, price, stack limit and description, and the search also looks in the description.', {
   query: z.string().optional().describe('English or Portuguese words'), type: z.enum(['image', 'video', 'audio']).optional(), category: z.string().optional(), hero: z.string().optional().describe('Hero id'), limit: z.number().int().optional(), offset: z.number().int().optional(),
 }, READ)
 tool('view_asset', 'Shows a kit asset: the picture, or a strip of ten frames for a video.', { asset: z.string() }, READ, async ({ asset }) => {
@@ -199,7 +199,7 @@ pass('open_project', 'Opens a saved project.', { id: z.string(), takeover: z.boo
 pass('get_project', 'The open project: tracks and clips, without fields that have their default value.', {}, READ)
 pass('get_clip', 'Every field of one clip.', { id: z.string() }, READ)
 pass('set_project', 'Renames the project or changes its format, size, frame rate or background. Clips are re-fitted to a new size.', { name: z.string().optional(), format: z.string().optional(), width: z.number().optional(), height: z.number().optional(), fps: z.number().optional(), background: z.string().optional() })
-pass('apply_template', 'Adds a ready-made scene as normal, editable clips.', { template: z.string(), start: z.number().min(0).optional(), duration: z.number().optional(), params: z.record(z.string(), z.string()).optional() })
+pass('apply_template', 'Adds a ready-made scene as normal, editable clips. The params are in list_templates. Add lang: "pt" for official descriptions in Portuguese.', { template: z.string(), start: z.number().min(0).optional(), duration: z.number().optional(), params: z.record(z.string(), z.string()).optional() })
 pass('add_clip', 'Adds a video, image, sound, text or shape.', newClip)
 pass('update_clip', 'Changes any field of a clip, including its time and track.', { id: z.string(), track: z.string().optional(), patch: clipPatch })
 pass('set_keyframes', 'Replaces the keyframes of one property. An empty list removes the animation.', { id: z.string(), prop: z.enum(['x', 'y', 'scale', 'rotation', 'opacity']), keys: z.array(key) })

@@ -6,6 +6,7 @@ Video and image editor for people who make STARVAULT content. It runs in the bro
 
 - **Video**: several tracks, trim, split, speed, transitions, keyframes, captions from SRT, sound. Exports MP4 or WebM.
 - **Images**: thumbnails, posts and banners with layers. Exports PNG, JPG or WebP.
+- **Items**: the 39 upgrades with the official type, price and description, ready to drop into a build or an item card.
 - **Scenes**: hero intro, versus, item build, tier list, victory, end card and more. They are ordinary clips, so everything can be changed.
 - **Private**: projects and imported files are stored in your browser and are not uploaded. Save a project file to keep a copy or move to another computer.
 - **English by default, Portuguese in one click.**

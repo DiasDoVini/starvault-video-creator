@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { player } from '../engine/player'
-import { nameOf, tr } from '../i18n'
+import { itemFacts, nameOf, tr } from '../i18n'
 import { clipEnd, defaultFilters, findClip, resizeProject, setAnimated, setKey, setSpeed, trimClip, valueAt } from '../model/ops'
-import { ANIMS, BLENDS, FONTS, FORMATS, SHAPES, TRANSITIONS, type Asset, type Clip, type Ease, type KeyProp, type Project } from '../model/types'
+import { ANIMS, BLENDS, FONTS, FORMATS, SHAPES, TRANSITIONS, hadId, isItem, type Asset, type Clip, type Ease, type KeyProp, type Project } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { TEMPLATES, updateScene } from '../model/templates'
 import { getAsset, refOf, useLibrary } from '../store/library'
+import { addText } from './Library'
 import { duplicate, remove, shift, srcDur } from './act'
 import { Check, Color, Dialog, Icon, IconButton, Num, Pick, Range, Section } from './bits'
 
@@ -75,6 +76,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
     <header className="insp-head"><h2>{one ? (c.type === 'text' ? tr('Text', 'Texto') : c.name) : tr(`${clips.length} items`, `${clips.length} itens`)}</h2><IconButton icon="copy" label={tr('Duplicate', 'Duplicar')} onClick={duplicate} /><IconButton icon="trash" label={tr('Delete', 'Excluir')} onClick={() => remove()} /></header>
     {scene.length > 1 && <div className="scene-bar"><Icon name="group" size={16} /><span>{tr('Part of a scene', 'Parte de uma cena')}</span>{clips.length < scene.length && <button type="button" className="link" onClick={() => select(scene.map(x => x.id))}>{tr('Select all', 'Selecionar tudo')}</button>}<button type="button" className="link" onClick={() => edit(d => { for (const x of d.tracks.flatMap(t => t.clips)) if (x.group === c.group) delete x.group })}>{tr('Ungroup', 'Desagrupar')}</button></div>}
     {scene.length > 1 && !one && <><SceneChoices list={scene} /><SceneText p={p} list={scene} /></>}
+    {one && a?.item && <ItemInfo a={a} />}
 
     {all('text') && <Section title={tr('Text', 'Texto')}>
       {one && <textarea id="clip-text" rows={Math.min(5, c.text!.text.split('\n').length + 1)} value={c.text!.text} aria-label={tr('Text', 'Texto')} onChange={e => set(x => { x.text!.text = e.target.value; x.name = e.target.value.slice(0, 60) || 'text' }, 'txt')} onBlur={endMerge} />}
@@ -165,8 +167,8 @@ function SceneChoices({ list }: { list: Clip[] }) {
   if (!was || !params.length) return null
   const skills = kit.filter(a => a.cat === 'skill' && a.heroes.includes(was.v.hero))
   const put = (change: Record<string, string>) => { let ids: string[] = []; endMerge(); edit(d => { ids = updateScene(d, { assets: kit, heroes }, list[0].group!, change) }); endMerge(); select(ids) }
-  const options = (type: string) => type === 'hero' ? heroes.map(h => [h.id, h.name] as const) : type === 'skill' ? skills.map((a, i) => [String(i + 1), nameOf(a).split(': ')[1] ?? nameOf(a)] as const) : kit.filter(a => a.cat === 'item').map(a => [a.id, nameOf(a)] as const).sort((x, y) => x[1].localeCompare(y[1]))
-  return <Section title={tr('In this scene', 'Nesta cena')}>{params.map(q => <Pick key={q.key} label={nameOf(q)} value={was.v[q.key]} options={options(q.type)} onChange={v => put({ [q.key]: v, ...(q.type === 'hero' && tpl!.params.some(x => x.type === 'skill') ? { index: '1' } : {}) })} />)}</Section>
+  const options = (type: string) => type === 'hero' ? heroes.map(h => [h.id, h.name] as const) : type === 'skill' ? skills.map((a, i) => [String(i + 1), nameOf(a).split(': ')[1] ?? nameOf(a)] as const) : kit.filter(a => a.item || (isItem(a) && Object.values(was.v).some(v => hadId(a, v)))).map(a => [a.id, nameOf(a)] as const).sort((x, y) => x[1].localeCompare(y[1]))
+  return <Section title={tr('In this scene', 'Nesta cena')}>{params.map(q => <Pick key={q.key} label={nameOf(q)} value={q.type === 'item' ? kit.find(a => hadId(a, was.v[q.key]))?.id ?? was.v[q.key] : was.v[q.key]} options={options(q.type)} onChange={v => put({ [q.key]: v, ...(q.type === 'hero' && tpl!.params.some(x => x.type === 'skill') ? { index: '1' } : {}) })} />)}</Section>
 }
 
 /** All the words of a scene in one place, so a template can be filled in without hunting for each layer. */
@@ -174,4 +176,11 @@ function SceneText({ p, list }: { p: Project; list: Clip[] }) {
   const layer = (c: Clip) => p.tracks.findIndex(t => t.clips.includes(c)), texts = list.filter(c => c.type === 'text').sort((a, b) => layer(a) - layer(b))
   if (!texts.length) return null
   return <Section title={tr('Words in this scene', 'Textos desta cena')}>{texts.map(c => <textarea key={c.id} rows={Math.max(1, c.text!.text.split('\n').length)} value={c.text!.text} aria-label={c.name} onChange={e => edit(d => { findClip(d, c.id)!.clip.text!.text = e.target.value }, `words${c.id}`)} onBlur={endMerge} />)}</Section>
+}
+
+/** What the game says about the selected upgrade, ready to become text. */
+function ItemInfo({ a }: { a: Asset }) {
+  const i = a.item!, words = tr(i.text, i.textPt)
+  return <Section title={tr('In the game', 'No jogo')}><p className="item-facts">{itemFacts(i)}</p><p className="hint">{words}</p>
+    <button type="button" className="btn small" onClick={() => addText({ text: words, font: 'Saira', size: 44, weight: 600, upper: false, strokeWidth: 6, lineHeight: 1.15 })}><Icon name="text" size={16} />{tr('Add as text', 'Adicionar como texto')}</button></Section>
 }

@@ -60,7 +60,14 @@ export interface Asset {
   id: string; type: 'image' | 'video' | 'audio'; cat: string; name: string; namePt?: string
   heroes: string[]; tags: string[]; src: string; thumb?: string; strip?: string
   w?: number; h?: number; duration?: number; alpha?: boolean; audio?: boolean; peaks?: number[]
+  /** Ids this asset had in older versions. Saved projects may still use them. */
+  was?: string[]
+  /** Official data of an upgrade, from the developers' Modules.json. */
+  item?: { kind: string; price: number; stack: number; text: string; textPt: string }
 }
+export const ITEM_KINDS = [['Attack', 'Ataque'], ['Defense', 'Defesa'], ['Wisdom', 'Sabedoria'], ['Complex', 'Complexo'], ['Consumable', 'Consumível'], ['Artefact', 'Artefato']] as const
+export const isItem = (a: Asset) => a.cat === 'item' || a.cat === 'olditem'
+export const hadId = (a: Asset, id: string) => a.id === id || !!a.was?.includes(id)
 export interface Hero { id: string; name: string; accent: string }
 
 export interface Format { id: string; name: string; namePt: string; w: number; h: number; kind: 'video' | 'image'; use: string; usePt: string }

@@ -1,10 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { buildClip } from '../commands'
 import { renderStill } from '../engine/export'
-import { nameOf, tr, useLang } from '../i18n'
+import { itemFacts, nameOf, tr, useLang } from '../i18n'
 import { clipEnd, defaultText, fmtTime, insertClip, newProject, parseSrt, patchClip, projectDuration, newClip, addTrack } from '../model/ops'
 import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
-import { SHAPES, type Asset, type Clip } from '../model/types'
+import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { Icon, IconButton, oops, toast } from './bits'
@@ -80,7 +80,7 @@ const TABS: [Tab, string, string, string][] = [['scenes', 'template', 'Scenes', 
 const CATS: Partial<Record<Tab, [string, string, string][]>> = {
   clips: [['gameplay', 'Gameplay', 'Gameplay'], ['breakdown', 'Hero intros', 'Apresentações'], ['trailer', 'Trailers', 'Trailers'], ['stream', 'Tournament', 'Torneio']],
   heroes: [['render', 'Renders', 'Renders'], ['portrait', 'Portraits', 'Retratos'], ['skill', 'Skills', 'Habilidades'], ['gear', 'Gear', 'Equipamento'], ['model', 'Models', 'Modelos']],
-  images: [['item', 'Items', 'Itens'], ['screenshot', 'Screenshots', 'Capturas'], ['keyart', 'Key art', 'Key art'], ['concept', 'Concept art', 'Conceitos'], ['logo', 'Logos', 'Logos'], ['stream', 'Tournament', 'Torneio'], ['npc', 'Map and NPCs', 'Mapa e NPCs']],
+  images: [['item', 'Items', 'Itens'], ['olditem', 'Old items', 'Itens antigos'], ['screenshot', 'Screenshots', 'Capturas'], ['keyart', 'Key art', 'Key art'], ['concept', 'Concept art', 'Conceitos'], ['logo', 'Logos', 'Logos'], ['stream', 'Tournament', 'Torneio'], ['npc', 'Map and NPCs', 'Mapa e NPCs']],
 }
 const TEXTS: { en: string; pt: string; style: Partial<NonNullable<Clip['text']>> }[] = [
   { en: 'Headline', pt: 'Título', style: { size: 190, weight: 700 } },
@@ -92,18 +92,19 @@ const TEXTS: { en: string; pt: string; style: Partial<NonNullable<Clip['text']>>
 ]
 
 export function Library() {
-  const [tab, setTab] = useState<Tab>('scenes'), [cat, setCat] = useState(''), [hero, setHero] = useState(''), [q, setQ] = useState(''), query = useDeferredValue(q.trim())
+  const [tab, setTab] = useState<Tab>('scenes'), [cat, setCat] = useState(''), [hero, setHero] = useState(''), [kind, setKind] = useState(''), [q, setQ] = useState(''), query = useDeferredValue(q.trim())
   const { kit, user, heroes, ready } = useLibrary(), project = useEditor(s => s.project), picker = useRef<HTMLInputElement>(null), still = project?.kind === 'image', tall = !!project && project.height > project.width * 1.1
   const tabs = TABS.filter(t => !still || t[0] !== 'sounds')
+  const items = tab === 'images' && (!cat || cat === 'item')
   const list = useMemo(() => {
     if (query) return searchAssets([...user, ...kit], { query }).filter(a => !still || a.type !== 'audio')
     if (tab === 'mine') return user
     if (tab === 'sounds') return kit.filter(a => a.type === 'audio')
     const cats = CATS[tab]
     if (!cats) return []
-    return kit.filter(a => (tab === 'clips' ? a.type === 'video' : a.type === 'image') && (cat ? a.cat === cat : tab === 'heroes' && hero ? cats.some(c => c[0] === a.cat) : a.cat === cats[0][0] || (tab === 'clips' && !cat)) && (!hero || tab === 'images' || a.heroes.includes(hero)))
-  }, [query, tab, cat, hero, kit, user, still])
-  const open = (t: Tab) => { setTab(t); setCat(''); setHero(''); setQ('') }
+    return kit.filter(a => (tab === 'clips' ? a.type === 'video' : a.type === 'image') && (cat ? a.cat === cat : tab === 'heroes' && hero ? cats.some(c => c[0] === a.cat) : a.cat === cats[0][0] || (tab === 'clips' && !cat)) && (!hero || tab === 'images' || a.heroes.includes(hero)) && (!items || !kind || a.item?.kind === kind))
+  }, [query, tab, cat, hero, kit, user, still, items, kind])
+  const open = (t: Tab) => { setTab(t); setCat(''); setHero(''); setKind(''); setQ('') }
   const scenes = TEMPLATES.filter(t => still || t.for !== 'image')
 
   return <aside className="library">
@@ -112,6 +113,7 @@ export function Library() {
       <label className="search"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={tr('Search the whole kit', 'Buscar em todo o kit')} aria-label={tr('Search the whole kit', 'Buscar em todo o kit')} /></label>
       {!query && (tab === 'heroes' || tab === 'clips') && <div className="hero-row">{heroes.map(h => <button type="button" key={h.id} aria-pressed={hero === h.id} title={h.name} aria-label={h.name} style={{ ['--accent' as string]: h.accent }} onClick={() => setHero(hero === h.id ? '' : h.id)}><img src={kit.find(a => a.id === `portrait-${h.id}`)?.thumb} alt="" loading="lazy" /></button>)}</div>}
       {!query && CATS[tab] && <div className="chips">{CATS[tab]!.map(([id, en, pt], i) => <button type="button" key={id} aria-pressed={cat ? cat === id : tab !== 'clips' && !hero && i === 0} onClick={() => setCat(cat === id ? '' : id)}>{tr(en, pt)}</button>)}</div>}
+      {!query && items && <div className="chips kinds" role="group" aria-label={tr('Item type', 'Tipo de item')}>{ITEM_KINDS.map(([id, pt]) => <button type="button" key={id} className={id} aria-pressed={kind === id} onClick={() => setKind(kind === id ? '' : id)}>{tr(id, pt)}</button>)}</div>}
       <div className="lib-scroll">
         {!query && tab === 'scenes' && <ul className={`scene-list ${tall ? 'tall' : ''}`}>{scenes.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => addTemplate(t.id)}><TemplateThumb id={t.id} tall={tall} /><strong>{nameOf(t)}</strong></button></li>)}</ul>}
         {!query && tab === 'text' && <><div className="text-list">{TEXTS.map(t => <button type="button" key={t.en} onClick={() => addText({ ...t.style, text: tr(t.en, t.pt) })}><TextSample style={t.style} text={tr(t.en, t.pt)} /></button>)}</div>
@@ -137,7 +139,7 @@ function AssetCard({ a }: { a: Asset }) {
     await deleteMedia(a.id).catch(oops)
   }
   return <li className={`asset ${a.type}`}>
-    <button type="button" draggable onDragStart={e => { e.dataTransfer.setData('text/x-starvault', refOf(a)); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => addAsset(a)} title={name}
+    <button type="button" draggable onDragStart={e => { e.dataTransfer.setData('text/x-starvault', refOf(a)); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => addAsset(a)} title={a.item ? `${name}\n${itemFacts(a.item)}\n${tr(a.item.text, a.item.textPt)}` : name}
       onPointerMove={e => { if (a.strip) { const r = e.currentTarget.getBoundingClientRect(); setAt(Math.min(9, Math.floor(((e.clientX - r.left) / r.width) * 10))) } }} onPointerLeave={() => setAt(null)}>
       <span className={`pic ${clear ? 'clear' : ''}`}>{a.type === 'audio' ? <Peaks peaks={a.peaks ?? []} /> : a.thumb && <img src={a.thumb} alt="" loading="lazy" />}
         {at !== null && a.strip && <i className="scrubber" style={{ backgroundImage: `url("${a.strip}")`, backgroundPositionX: `${(at / 9) * 100}%` }} />}

@@ -79,6 +79,26 @@ describe('templates', () => {
     updateScene(p, lib, g, { hero: 'artheya' }) // two skills, so the scene is rebuilt
     expect(all().some(c => c.asset === 'kit:render-artheya')).toBe(true); expect(all().some(c => c.text?.text === 'Meu guia')).toBe(true); noOverlap(p)
   })
+  it('opens scenes made with the old item ids and swaps them', () => {
+    const p = newProject(); applyTemplate(p, lib, 'item', 0, { item: 'item-close-target', text: 'Meu texto' })
+    const all = () => p.tracks.flatMap(t => t.clips), img = all().find(c => c.type === 'image')!
+    expect(img.asset).toBe('kit:item-near-attack-inc')
+    for (const c of all()) c.tpl!.v = { ...c.tpl!.v, item: 'item-close-target' }
+    img.asset = 'kit:item-close-target'; const g = img.group!
+    updateScene(p, lib, g, { item: 'item-vampirism' })
+    expect(all().find(c => c.type === 'image')!.asset).toBe('kit:item-vampirism'); expect(all().some(c => c.text?.text === 'Meu texto')).toBe(true)
+  })
+  it('writes the official description, in the language of the scene', () => {
+    const p = newProject(), words = () => p.tracks.flatMap(t => t.clips).map(c => c.text?.text), item = (id: string) => kit.assets.find((a: { id: string }) => a.id === id).item
+    applyTemplate(p, lib, 'item', 0, { item: 'Desperado', lang: 'pt' }); expect(words()).toContain(item('item-desperado').textPt)
+    updateScene(p, lib, p.tracks[0].clips[0].group!, { item: 'item-berserk' }); expect(words()).toContain(item('item-berserk').textPt); expect(words()).not.toContain(item('item-desperado').textPt)
+    const q = newProject(); applyTemplate(q, lib, 'item', 0, { item: 'item-haste' }); expect(q.tracks.flatMap(t => t.clips).map(c => c.text?.text)).toContain(item('item-haste').text)
+  })
+  it('keeps every id the library ever had', () => {
+    const ids = new Set(kit.assets.flatMap((a: { id: string; was?: string[] }) => [a.id, ...(a.was ?? [])]))
+    for (const id of ['slowdown', 'distant-target', 'close-target', 'respawn-artefact', 'haste-artefact', 'vitality-artefact', 'shield-path', 'vampire-shield', 'stun-shard', 'silence-glyph', 'beacon-of-unity', 'cyber-vision', 'upgrade-slot-blue']) expect(ids.has(`item-${id}`), id).toBe(true)
+    expect(ids.size).toBe(kit.assets.length + 8); expect(kit.assets.filter((a: { item?: unknown }) => a.item)).toHaveLength(39)
+  })
   it('names the choices when a hero or item is unknown', () => { const p = newProject(); expect(() => applyTemplate(p, lib, 'versus', 0, { hero: 'nobody' })).toThrow(/jones/); expect(() => applyTemplate(p, lib, 'item', 0, { item: 'nope' })).toThrow(/item/i); expect(applyTemplate(p, lib, 'item', 0, { item: 'Phoenix Stone' }).length).toBeGreaterThan(0) })
 })
 

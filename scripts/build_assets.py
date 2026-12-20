@@ -8,7 +8,7 @@ import json, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image
-from catalog import HEROES, VIDEOS, STREAM_VIDEOS, ITEMS
+from catalog import HEROES, VIDEOS, STREAM_VIDEOS, ITEM_KIT, ITEM_TYPES, ITEM_ART, ITEM_WAS, ITEM_FIX, ITEM_PT, OLD_ITEMS
 
 Image.MAX_IMAGE_PIXELS = None
 SRC = Path(sys.argv[1] if len(sys.argv) > 1 else 'D:/Starvault assets')
@@ -21,9 +21,9 @@ def slug(s): return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
 def words(s): return re.sub(r'\s+', ' ', re.sub(r'(?<=[a-z0-9])(?=[A-Z])', ' ', s.replace('_', ' '))).strip()
 
 
-def image(path, id, en, pt, cat, limit, heroes=(), tags=(), trim=False, quality=86):
+def image(path, id, en, pt, cat, limit, heroes=(), tags=(), trim=False, quality=86, **more):
     e = dict(id=id, type='image', cat=cat, name=en, namePt=pt, heroes=list(heroes), tags=list(tags),
-             src=f'img/{id}.webp', thumb=f'thumb/{id}.webp')
+             src=f'img/{id}.webp', thumb=f'thumb/{id}.webp', **more)
     entries.append(e)
 
     def run():
@@ -134,9 +134,21 @@ LOGO = {'Starvault_BlackLogo': ('logo-starvault-black', 'STARVAULT logo, black')
         'Starvault_MetalLogo': ('logo-starvault-metal', 'STARVAULT logo, metal'), 'TheiaGames_BlackLogo': ('logo-theia-black', 'Theia Games logo, black'),
         'TheiaGames_WhiteLogo': ('logo-theia', 'Theia Games logo, white')}
 for p in files('02 Logos'): image(p, *LOGO[p.stem], LOGO[p.stem][1], 'logo', 2000, (), ['logo', 'brand', 'marca'], True, 92)
-for p in files('06 Itens, NPCs e Mapa', 'Upgrades'):
-    n, c = ITEMS[p.stem]; isslot = 'slot' in n
-    image(p, f'item-{slug(n)}', n, n, 'item', 900 if isslot else 512, (), ['item', 'upgrade', c], isslot)
+mods = json.loads((SRC / ITEM_KIT / 'Modules.json').read_text('utf-8-sig'))
+assert {m['Nam'] for m in mods} == set(ITEM_PT), 'Modules.json changed: update ITEM_PT in catalog.py'
+for m in sorted(mods, key=lambda m: (list(ITEM_TYPES).index(m['Type']), m['Nam'])):
+    raw, kind, desc = m['Nam'], m['Type'], m['Description'].strip()
+    for x, y in ITEM_FIX.items(): desc = desc.replace(x, y)
+    n, (color, kind_pt) = re.sub(r"[A-Z']+", lambda w: w[0].capitalize(), raw), ITEM_TYPES[kind]
+    was = [f'item-{ITEM_WAS[raw]}'] if raw in ITEM_WAS else []
+    image(SRC / ITEM_KIT / ITEM_ART.get(raw, f"{kind}/{raw.replace(chr(39), '_')}.png"), f"item-{slug(raw.replace(chr(39), ''))}", n, n, 'item', 512, (),
+          ['item', 'upgrade', color, kind.lower(), kind_pt.lower(), *(w[5:].replace('-', ' ') for w in was)], **({'was': was} if was else {}),
+          item=dict(kind=kind, price=m['Price'], stack=m['MaxStack'], text=desc, textPt=ITEM_PT[raw]))
+for c in ('Blue', 'Green', 'Purple', 'Red', 'Yellow'):
+    image(SRC / ITEM_KIT / f'Old/UpgradeSlot_{c}.png', f'item-upgrade-slot-{c.lower()}', f'Upgrade slot, {c.lower()}', f'Upgrade slot, {c.lower()}', 'item', 900, (),
+          ['item', 'upgrade', c.lower()], True)
+for f, (n, c) in OLD_ITEMS.items():
+    image(SRC / ITEM_KIT / f'Old/{f}.png', f'item-{slug(n)}', n, n, 'olditem', 512, (), ['item', 'upgrade', c, 'old', 'antigo'])
 for p in files('06 Itens, NPCs e Mapa', 'NPCs'):
     n = words(p.stem.replace('_3D', '')); image(p, f'npc-{slug(n)}', n, n, 'npc', 2400, (), ['npc', 'creep', 'titan', 'monster'], True)
 image(SRC / '06 Itens, NPCs e Mapa/Mapa/STARVAULT_Map_TopView.png', 'map-top', 'Map, top view', 'Mapa visto de cima', 'npc', 2400, (), ['map', 'mapa', 'minimap'])

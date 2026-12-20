@@ -29,7 +29,7 @@ const describe = (p: Project) => ({
   id: p.id, name: p.name, kind: p.kind, width: p.width, height: p.height, fps: p.fps, background: p.background, duration: round(projectDuration(p)),
   tracks: p.tracks.map((t, i) => ({ id: t.id, name: t.name, kind: t.kind, layer: i, ...(t.muted && { muted: true }), ...(t.hidden && { hidden: true }), ...(t.locked && { locked: true }), clips: t.clips.map(c => compactClip(c, p)) })),
 })
-const brief = (a: Asset) => ({ asset: refOf(a), type: a.type, category: a.cat, name: a.name, ...(a.heroes.length && { heroes: a.heroes }), ...(a.w && { w: a.w, h: a.h }), ...(a.duration && { duration: a.duration }), ...(a.alpha && { transparent: true }), ...(a.type === 'video' && { hasAudio: !!a.audio }) })
+const brief = (a: Asset) => ({ asset: refOf(a), type: a.type, category: a.cat, name: a.name, ...(a.heroes.length && { heroes: a.heroes }), ...(a.w && { w: a.w, h: a.h }), ...(a.duration && { duration: a.duration }), ...(a.alpha && { transparent: true }), ...(a.type === 'video' && { hasAudio: !!a.audio }), ...(a.item && { item: { type: a.item.kind, price: a.item.price, maxStack: a.item.stack, description: a.item.text } }) })
 const current = () => { const p = useEditor.getState().project; if (!p) throw new Error('No project is open. Call create_project or open_project first'); if (useEditor.getState().stolen) throw new Error('This project was opened in another tab'); return p }
 /** Runs a change and returns what the callback returned. */
 function change<T>(fn: (p: Project) => T): T { current(); let r!: T; endMerge(); edit(p => { r = fn(p) }); endMerge(); return r }

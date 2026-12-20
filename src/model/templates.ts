@@ -1,5 +1,5 @@
 import { defaultFilters, defaultShape, defaultText, insertClip, newClip, uid } from './ops'
-import type { Asset, Clip, Project, ShapeStyle, TextStyle } from './types'
+import { ITEM_KINDS, hadId, isItem, type Asset, type Clip, type Project, type ShapeStyle, type TextStyle } from './types'
 
 export const INK = '#0b0718', VIOLET = '#7a2bff', DEEP = '#2a0f5e', LILAC = '#d9ccff', ORDER = '#1f7bff', CHAOS = '#e3263d', GOLD = '#ffc53d'
 
@@ -18,7 +18,7 @@ export interface Template { id: string; name: string; namePt: string; about: str
 /** Sample words for people using the editor in Portuguese. */
 const PT: Record<string, string> = {
   'When the tank': 'Quando o tank', 'reaches you': 'chega em você', 'John Smith': 'João Silva', Shotcaller: 'Capitão', 'Hero guide': 'Guia de herói', 'Blocks every shot from the front': 'Bloqueia todos os tiros que vêm de frente',
-  'Comes back from the dead': 'Volta da morte', 'Bridge ambush': 'Emboscada na ponte', 'Full damage build': 'Build de dano total', 'Team name': 'Nome do time', Victory: 'Vitória', 'Thanks for watching': 'Valeu por assistir', '@yourchannel': '@seucanal',
+  'Bridge ambush': 'Emboscada na ponte', 'Full damage build': 'Build de dano total', 'Team name': 'Nome do time', Victory: 'Vitória', 'Thanks for watching': 'Valeu por assistir', '@yourchannel': '@seucanal',
   'Play free on Meta Quest': 'Jogue grátis no Meta Quest', Unstoppable: 'Imparável', 'Caleo build': 'Build de Caleo', 'Hero tier list': 'Tier list de heróis',
 }
 const P = (key: string, name: string, namePt: string, def: string, type: Param['type'] = 'text'): Param => ({ key, name, namePt, def, type, defPt: PT[def] })
@@ -96,17 +96,19 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: 'item', name: 'Item card', namePt: 'Carta de item', about: 'An upgrade with its name and effect', aboutPt: 'Um upgrade com nome e efeito', for: 'any', dur: 4,
-    params: [P('item', 'Item', 'Item', 'item-phoenix-stone', 'item'), P('text', 'Effect', 'Efeito', 'Comes back from the dead')],
+    id: 'item', name: 'Item card', namePt: 'Carta de item', about: 'An upgrade with its official type, price and description', aboutPt: 'Um upgrade com tipo, preço e descrição oficiais', for: 'any', dur: 4,
+    params: [P('item', 'Item', 'Item', 'item-phoenix-stone', 'item'), P('text', 'Effect, leave empty for the official description', 'Efeito, vazio usa a descrição oficial', '')],
     build: c => {
-      const { w, h, u } = c, a = c.asset(c.v.item), tint = { blue: '#2f8dff', green: '#4be04b', red: '#ff3b4e', yellow: GOLD, purple: '#a05cff' }[a?.tags.find(t => ['blue', 'green', 'red', 'yellow', 'purple'].includes(t)) ?? 'purple']!
-      const cw = 470 * u, ch = 660 * u, x = c.tall ? w / 2 : w - cw / 2 - 110 * u, y = c.tall ? h * 0.46 : h / 2
+      const { w, h, u } = c, a = c.asset(c.v.item), pt = c.v.lang === 'pt', tint = { blue: '#2f8dff', green: '#4be04b', red: '#ff3b4e', yellow: GOLD, purple: '#a05cff' }[a?.tags.find(t => ['blue', 'green', 'red', 'yellow', 'purple'].includes(t)) ?? 'purple']!
+      const cw = 570 * u, ch = 800 * u, x = c.tall ? w / 2 : w - cw / 2 - 100 * u, y = c.tall ? h * 0.46 : h / 2, i = a?.item
       c.shape('notch', x, y, cw, ch, 'rgba(12,6,30,0.94)', { stroke: tint, sw: 7 * u, glow: tint, glowSize: 46 * u, ...at(0, 'slide-up'), ...out('slide-down') })
-      for (let i = 0; i < 4; i++) c.shape('rect', x + (i - 1.5) * 92 * u, y - ch / 2 + 46 * u, 80 * u, 12 * u, tint, { opacity: i < 3 ? 1 : 0.3, ...at(0.25 + i * 0.07, 'fade', 0.15), ...out('fade', 0.15) })
-      c.img(a, x, y - 70 * u, 340 * u, { ...at(0.2, 'pop'), ...out('fade') })
-      c.text(a?.name ?? '', x, y + 150 * u, cw * 0.88, 72 * u, { lines: 1, weight: 600, color: '#ffffff' }, { ...at(0.3, 'fade'), ...out('fade') })
-      c.text(c.v.text, x, y + 240 * u, cw * 0.82, 34 * u, { font: 'Saira', weight: 500, upper: false, color: LILAC, lineHeight: 1.15 }, { ...at(0.4, 'fade'), ...out('fade') })
+      for (let k = 0; k < 4; k++) c.shape('rect', x + (k - 1.5) * 110 * u, y - ch / 2 + 46 * u, 96 * u, 12 * u, tint, { opacity: k < 3 ? 1 : 0.3, ...at(0.25 + k * 0.07, 'fade', 0.15), ...out('fade', 0.15) })
+      c.img(a, x, y - 160 * u, 350 * u, { ...at(0.2, 'pop'), ...out('fade') })
+      c.text(a?.name ?? '', x, y + 70 * u, cw * 0.88, 80 * u, { lines: 1, weight: 600, color: '#ffffff' }, { ...at(0.3, 'fade'), ...out('fade') })
+      c.text(c.v.text || (pt ? i?.textPt : i?.text) || ' ', x, y + 270 * u, cw * 0.86, 38 * u, { font: 'Saira', weight: 500, upper: false, color: LILAC, lineHeight: 1.15, lines: 6 }, { ...at(0.4, 'fade'), ...out('fade') })
       c.sound('sfx-select', 0.2, 0.5)
+      // last, so that scenes made before this line existed keep matching their pieces
+      if (i) c.text([pt ? ITEM_KINDS.find(k => k[0] === i.kind)?.[1] ?? i.kind : i.kind, i.price && i.price.toLocaleString(pt ? 'pt-BR' : 'en-US')].filter(Boolean).join(' · '), x, y + 128 * u, cw * 0.86, 30 * u, { lines: 1, font: 'Orbitron', weight: 600, color: tint }, { ...at(0.35, 'fade'), ...out('fade') })
     },
   },
   {
@@ -123,7 +125,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'build', name: 'Item build', namePt: 'Build de itens', about: 'Hero portrait with the upgrades you recommend', aboutPt: 'Retrato do herói com os upgrades que você recomenda', for: 'any', dur: 5,
-    params: [P('hero', 'Hero', 'Herói', 'nemesis', 'hero'), P('title', 'Title', 'Título', 'Full damage build'), P('item1', 'Item 1', 'Item 1', 'item-overcharge', 'item'), P('item2', 'Item 2', 'Item 2', 'item-close-target', 'item'), P('item3', 'Item 3', 'Item 3', 'item-haste-rune', 'item'), P('item4', 'Item 4', 'Item 4', 'item-vampire-shield', 'item')],
+    params: [P('hero', 'Hero', 'Herói', 'nemesis', 'hero'), P('title', 'Title', 'Título', 'Full damage build'), P('item1', 'Item 1', 'Item 1', 'item-overcharge', 'item'), P('item2', 'Item 2', 'Item 2', 'item-fury-glyph', 'item'), P('item3', 'Item 3', 'Item 3', 'item-berserk', 'item'), P('item4', 'Item 4', 'Item 4', 'item-vampirism', 'item')],
     build: c => {
       const { w, h, u } = c, cols = c.tall ? 2 : 4, s = (c.tall ? 380 : 340) * u, gap = s * 1.1, y0 = c.tall ? h * 0.5 : h * 0.66
       c.shape('rect', w / 2, h / 2, w, h, INK, { fill2: DEEP })
@@ -216,20 +218,21 @@ function fitSize(text: string, size: number, w: number, st: Partial<TextStyle>, 
   const room = w - 2 * (st.strokeWidth ?? 0) - (st.bgShape && st.bgShape !== 'none' ? 2 * (st.bgPad ?? 24) + size * 0.4 : 0)
   return Math.max(size * 0.35, Math.min(size, room / (need * EM[st.font ?? 'Teko'] + 1e-6)))
 }
-/** The sample words of a template in Portuguese, to pass as params. */
-export const samplesPt = (id: string) => Object.fromEntries(TEMPLATES.find(t => t.id === id)?.params.flatMap(q => (q.defPt ? [[q.key, q.defPt]] : [])) ?? []) as Record<string, string>
+/** The sample words of a template in Portuguese, to pass as params. `lang` makes official descriptions Portuguese too, and stays with the scene. */
+export const samplesPt = (id: string) => Object.fromEntries([['lang', 'pt'], ...(TEMPLATES.find(t => t.id === id)?.params.flatMap(q => (q.defPt ? [[q.key, q.defPt]] : [])) ?? [])]) as Record<string, string>
 export interface TemplateLibrary { assets: Asset[]; heroes: { id: string; name: string }[] }
 function make(p: Project, lib: TemplateLibrary, id: string, start: number, params: Record<string, string>, duration?: number, group = uid('g')): Clip[] {
   const tpl = TEMPLATES.find(t => t.id === id)
   if (!tpl) throw new Error(`Unknown template "${id}". Use one of ${TEMPLATES.map(t => t.id).join(', ')}`)
   const w = p.width, h = p.height, made: Clip[] = [], dur = duration && duration > 0.5 ? duration : tpl.dur, image = p.kind === 'image'
-  const by = new Map(lib.assets.map(a => [a.id, a]))
+  const by = new Map(lib.assets.flatMap(a => [a.id, ...(a.was ?? [])].map(k => [k, a] as const)))
   const v = Object.fromEntries(tpl.params.map(q => {
     const given = params[q.key] === undefined || params[q.key] === null ? q.def : String(params[q.key]), same = (x: string) => x.toLowerCase() === given.toLowerCase()
     if (q.type === 'hero') { const x = lib.heroes.find(o => same(o.id) || same(o.name)); if (!x && lib.heroes.length) throw new Error(`Unknown hero "${given}". Use one of ${lib.heroes.map(o => o.id).join(', ')}`); return [q.key, x?.id ?? given] }
-    if (q.type === 'item') { const x = lib.assets.find(o => o.cat === 'item' && (same(o.id) || same(`kit:${o.id}`) || same(o.id.replace(/^item-/, '')) || same(o.name))); if (!x && lib.assets.length) throw new Error(`Unknown item "${given}". Search assets with category item`); return [q.key, x?.id ?? given] }
+    if (q.type === 'item') { const key = given.toLowerCase().replace(/^kit:/, ''), x = lib.assets.find(o => isItem(o) && (hadId(o, key) || hadId(o, `item-${key}`) || same(o.name))); if (!x && lib.assets.length) throw new Error(`Unknown item "${given}". Search assets with category item`); return [q.key, x?.id ?? given] }
     return [q.key, given]
   }))
+  if (params.lang === 'pt') v.lang = 'pt'
   const add = (type: Clip['type'], base: Partial<Clip>, extra: Partial<Clip> = {}) => {
     const off = Math.min(extra.start ?? 0, dur - 0.3)
     made.push(newClip(type, p, { group, tpl: { id, i: made.length, v }, ...base, ...extra, start: start + off, duration: base.duration ?? dur - off }))
@@ -271,6 +274,7 @@ export function updateScene(p: Project, lib: TemplateLibrary, group: string, cha
     if (!o || !n) continue
     if (n.asset !== o.asset) { const k = Math.min(c.w / o.w, c.h / o.h); c.asset = n.asset; c.name = n.name; c.w = n.w * k; c.h = n.h * k }
     if (c.text && o.text && n.text && c.text.text === o.text.text && n.text.text !== o.text.text) { c.text.text = n.text.text; c.text.size *= n.text.size / o.text.size; c.name = n.name }
+    if (c.text && o.text && n.text && c.text.color === o.text.color) c.text.color = n.text.color
     if (c.shape && o.shape && n.shape && n.shape.stroke !== o.shape.stroke && c.shape.stroke === o.shape.stroke) { c.shape.stroke = n.shape.stroke; c.glow = n.glow }
     if (c.shape && o.shape && n.shape && n.shape.fill !== o.shape.fill && c.shape.fill === o.shape.fill) c.shape.fill = n.shape.fill
     c.tpl = { ...c.tpl!, v }

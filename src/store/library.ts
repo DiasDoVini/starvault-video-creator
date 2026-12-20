@@ -22,7 +22,7 @@ export const loadLibrary = () => (loading ??= (async () => {
   const [kit, rows] = await Promise.allSettled([fetch(`${KIT}manifest.json`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<{ heroes: Hero[]; assets: Asset[] }> }), db.media()])
   const errors = [kit, rows].flatMap(r => (r.status === 'rejected' ? [String(r.reason?.message ?? r.reason)] : []))
   const assets = kit.status === 'fulfilled' ? kit.value.assets.map(a => ({ ...a, src: KIT + a.src, thumb: a.thumb && KIT + a.thumb, strip: a.strip && KIT + a.strip })) : []
-  assets.forEach(a => kitById.set(a.id, a))
+  assets.forEach(a => [a.id, ...(a.was ?? [])].forEach(id => kitById.set(id, a)))
   const user = rows.status === 'fulfilled' ? rows.value.sort((a, b) => b.added - a.added).map(register) : []
   useLibrary.setState({ kit: assets, heroes: kit.status === 'fulfilled' ? kit.value.heroes : [], user, ready: true, error: errors.join('; ') })
 })())
@@ -127,7 +127,7 @@ export function searchAssets(list: Asset[], q: { query?: string; type?: string; 
     if (q.type && a.type !== q.type) return false
     if (q.cat && a.cat !== q.cat) return false
     if (q.hero && !a.heroes.includes(q.hero)) return false
-    const hay = fold([a.name, a.namePt ?? '', a.id, a.cat, ...a.tags, ...a.heroes].join(' '))
+    const hay = fold([a.name, a.namePt ?? '', a.id, a.cat, ...a.tags, ...a.heroes, a.item?.text ?? '', a.item?.textPt ?? ''].join(' '))
     return words.every(w => hay.includes(w))
   })
 }

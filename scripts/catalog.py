@@ -63,18 +63,56 @@ STREAM_VIDEOS = [
     ('Transition/Transition_Final.mp4', 'transition-bg', 'Tournament stinger, animated', 'Vinheta do torneio, animada'),
     ('Victory/Assets/Victory_Final.mp4', 'victory-bg', 'Victory background, animated', 'Fundo de vitória, animado'),
 ]
-ITEMS = {  # file stem: (name, tier color)
-    '01BlastGuard': ('Blast Guard', 'green'), '01KineticSurge': ('Kinetic Surge', 'yellow'), '02EnergyWard': ('Energy Ward', 'green'),
-    '02Overcharge': ('Overcharge', 'yellow'), '03ArcaneVeil': ('Arcane Veil', 'green'), '03Shield Extender': ('Shield Extender', 'green'),
-    '04Meditech Amplifier': ('Meditech Amplifier', 'blue'), '04VoidShield': ('Void Shield', 'green'), '05HasteRune': ('Haste Rune', 'blue'),
-    '05Pinpoint Shock': ('Pinpoint Shock', 'yellow'), '06FortuneRune': ('Fortune Rune', 'blue'), '06Purge Matrix': ('Purge Matrix', 'yellow'),
-    '07Shield Path': ('Shield Path', 'yellow'), '08WisdomGlyph': ('Wisdom Glyph', 'blue'), '09Null Field': ('Null Field', 'yellow'),
-    '10PhoenixStone': ('Phoenix Stone', 'blue'), '12OmniWard': ('Omni Ward', 'green'), '13StunShard': ('Stun Shard', 'red'),
-    '14SilenceGlyph': ('Silence Glyph', 'red'), '15Slowdown': ('Slowdown', 'red'), '16ThornAura': ('Thorn Aura', 'green'),
-    '17distanttarget': ('Distant Target', 'red'), '18closetarget': ('Close Target', 'red'), '19HomewardRune': ('Homeward Rune', 'blue'),
-    '20BeaconOfUnity': ('Beacon of Unity', 'blue'), '21RespawnArtefact': ('Respawn Artefact', 'purple'),
-    '22HasteArtefact': ('Haste Artefact', 'purple'), '23VitalityArtefact': ('Vitality Artefact', 'purple'), '24Oblivion': ('Oblivion', 'yellow'),
-    '25vampireshield': ('Vampire Shield', 'yellow'), '26CyberVision': ('Cyber Vision', 'blue'), 'Guardian-Matrix': ('Guardian Matrix', 'green'),
-    'Siege-Protocol': ('Siege Protocol', 'red'), 'UpgradeSlot_Blue': ('Upgrade slot, blue', 'blue'), 'UpgradeSlot_Green': ('Upgrade slot, green', 'green'),
-    'UpgradeSlot_Red': ('Upgrade slot, red', 'red'), 'UpgradeSlot_Yellow': ('Upgrade slot, yellow', 'yellow'),
+ITEM_KIT = '06 Itens, NPCs e Mapa/6. Game Assets/Upgrades'  # folder sent by the developers, with Modules.json
+# type in Modules.json: (tag color, portuguese name)
+ITEM_TYPES = {'Attack': ('red', 'Ataque'), 'Defense': ('green', 'Defesa'), 'Wisdom': ('blue', 'Sabedoria'), 'Complex': ('yellow', 'Complexo'),
+              'Consumable': ('purple', 'Consumível'), 'Artefact': ('purple', 'Artefato')}
+# Haste and Vitality arrived with each other's picture: the fist and boot match "movement speed + attack power",
+# the shield matches "shield capacity + regen". The Old folder has them the right way round.
+ITEM_ART = {'HASTE': 'Artefact/VITALITY.png', 'VITALITY': 'Artefact/HASTE.png'}
+# ids these items had before the developers sent the official names. Saved projects still use them.
+ITEM_WAS = {'SLOWBURN': 'slowdown', 'DIST ATTACK INC': 'distant-target', 'NEAR ATTACK INC': 'close-target', 'RESPAWN TIME': 'respawn-artefact',
+            'HASTE': 'haste-artefact', 'VITALITY': 'vitality-artefact', 'SHIELD PATCH': 'shield-path', 'VAMPIRISM': 'vampire-shield'}
+# slips of the keyboard in Modules.json
+ITEM_FIX = {'greater then': 'greater than', 'player.or': 'player or', '2,5%': '2.5%', '3,5%': '3.5%', '1.6 s.': '1.6s.'}
+ITEM_PT = {
+    'HASTE': 'Aumenta a velocidade de movimento em 2% e o poder de ataque em 2% por nível.',
+    'RESPAWN TIME': 'Reduz o tempo de renascimento em 6% por nível.',
+    'VITALITY': 'Aumenta a capacidade do escudo em 4% e a velocidade de regeneração em 4% por nível.',
+    'BERSERK': 'Causa 50% mais dano enquanto a soma de vida e escudo estiver abaixo de 30% do máximo.',
+    'DIST ATTACK INC': 'Ataques contra alvos a mais de 10 metros causam 10% a mais.',
+    'FURY GLYPH': 'Aumenta o poder de ataque em 5%. Reduz o poder de cura em 3%.',
+    'NEAR ATTACK INC': 'Ataques contra alvos a até 10 metros causam 10% a mais.',
+    'NECROMANCY': 'Ganha 10% da vida do oponente ou creep que você destruir.',
+    'SIEGE PROTOCOL': '4% de bônus de ataque contra o Titã e as torres.',
+    'SLOWBURN': '15% de chance de o ataque deixar o inimigo 25% mais lento por 5 segundos. No máximo uma vez a cada 10 segundos.',
+    'UNDERDOG': 'Ganha 15% de ataque e defesa contra jogadores pelo menos 2 níveis acima do seu.',
+    'KINETIC SURGE': 'Aumenta a velocidade em 30% por 5s. Recarga: 60s',
+    'NULL FIELD': 'Concede invencibilidade por 4s. Recarga: 120s',
+    'OVERCHARGE': 'Aumenta o ataque em 30% por 5s. Recarga: 60s',
+    'PINPOINT SHOCK': 'O próximo ataque atordoa um alvo por 1,6s. Recarga: 120s',
+    'PURGE MATRIX': 'Concede imunidade a efeitos de controle por 8s. Recarga: 60s',
+    'FARM BOOSTER': 'Aumenta o ataque contra creeps em 50% por 30s.',
+    'HOMEWARD RUNE': 'Leva você de volta à base após dois segundos. É interrompida se você sofrer dano. Recarga: 5min',
+    'OBLIVION': 'Ao morrer, causa uma explosão de 7.000 de dano em todos os inimigos num raio de 15m.',
+    'PHOENIX STONE': 'Renasce na hora ao morrer (recarga: 3 min).',
+    'SHIELD PATCH': 'Recarrega 4000 de escudo em 15 segundos. É interrompido se você sofrer dano de jogador ou torre.',
+    'ARCANE VEIL': 'Concede 4% de imunidade a dano Arcano.', 'BLAST GUARD': 'Concede 4% de imunidade a dano Explosivo.',
+    'ENERGY WARD': 'Concede 4% de imunidade a dano de Energia.', 'VOID SHIELD': 'Concede 4% de imunidade a dano do Vazio.',
+    'GUARDIAN MATRIX': 'Ganha 20% de defesa perto de torres aliadas ou na base aliada.',
+    'LAST STAND': 'Com a soma de vida e escudo abaixo de 30%, ganha +50% de defesa.',
+    'OMNI WARD': 'Concede 4% de defesa contra todos os tipos de dano. Aumenta o poder de cura em 2,5%.',
+    'SHIELD EXTENDER': 'Aumenta a energia máxima do escudo em 320, mais 24 por nível do jogador.',
+    'THORN AURA': '10% de chance de empurrar quem acertar você corpo a corpo.',
+    'VAMPIRISM': '10% do dano do ataque primário volta como energia de escudo.',
+    'CRYSTAL MAGNET': 'Aumenta o raio de coleta de cristais em 1 metro.',
+    'DESPERADO': 'Com a soma de vida e escudo abaixo de 20% do máximo, ganha +40% de velocidade de movimento.',
+    'FORTUNE RUNE': 'Aumenta o ganho de moeda em 5%.', 'HASTE RUNE': 'Aumenta a velocidade de movimento em 5%.',
+    'JUMP BOOST': 'Aumenta a velocidade de movimento em 15%. Permite um salto duplo alto a cada 60 segundos. Não acumula com HASTE RUNE.',
+    'MEDITECH AMPLIFIER': 'Aumenta o poder de cura em 5%. Reduz o poder de ataque em 2%.',
+    "PATHFINDER'S EYE": 'Aumenta em 20% a distância de visão do minimapa ao redor do jogador.',
+    'WISDOM GLYPH': 'Aumenta o ganho de XP em 3,5%.',
 }
+# no longer in the game: kept for saved projects and for videos about older versions
+OLD_ITEMS = {'11PhantomSpring': ('Phantom Spring', 'blue'), '13StunShard': ('Stun Shard', 'red'), '14SilenceGlyph': ('Silence Glyph', 'red'),
+             '20BeaconOfUnity': ('Beacon of Unity', 'blue'), '26CyberVision': ('Cyber Vision', 'blue')}

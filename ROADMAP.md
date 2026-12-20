@@ -11,6 +11,7 @@ Versão 0.1.0 publicada em https://diasdovini.github.io/starvault-video-creator/
 
 - [ ] Testar no Firefox, no Safari e em um celular de verdade.
 - [ ] Completar a biblioteca com as partes 004 e 012 do kit.
+- [ ] Confirmar com os devs as imagens de Haste e Vitality, que chegaram trocadas em relação às descrições (`ITEM_ART` em `scripts/catalog.py`).
 - [ ] Acompanhar heróis, habilidades e itens novos do jogo (`scripts/catalog.py`).
 - [ ] Ouvir criadores e decidir as próximas cenas.
 
