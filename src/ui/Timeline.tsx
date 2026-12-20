@@ -12,6 +12,8 @@ import { Peaks } from './Library'
 import { usePhone, useTouch } from './screen'
 import { mates } from './arrange'
 import { isMulti, useView } from './view'
+import { HighlightDialog, MarkButton, MarkFlags } from './Marks'
+import { Recorder } from './Record'
 
 let serial = 0
 /** Top layer first, sound below. */
@@ -19,7 +21,7 @@ export const rows = (p: Project) => [...p.tracks.filter(t => t.kind === 'visual'
 const setZoom = (z: number) => useEditor.setState({ zoom: clamp(z, 3, 400) })
 
 export function Timeline() {
-  const p = useEditor(s => s.project)!, { zoom, snap, selection } = useEditor(), box = useRef<HTMLDivElement>(null), [view, setView] = useState({ left: 0, width: 800 }), [mark, setMark] = useState<number | null>(null), [carry, setCarry] = useState(false), [layer, setLayer] = useState<string | null>(null), [rope, setRope] = useState<{ l: number; t: number; r: number; b: number } | null>(null), several = useView(s => s.multi)
+  const p = useEditor(s => s.project)!, { zoom, snap, selection } = useEditor(), box = useRef<HTMLDivElement>(null), [view, setView] = useState({ left: 0, width: 800 }), [mark, setMark] = useState<number | null>(null), [carry, setCarry] = useState(false), [layer, setLayer] = useState<string | null>(null), [rope, setRope] = useState<{ l: number; t: number; r: number; b: number } | null>(null), several = useView(s => s.multi), [extra, setExtra] = useState<'voice' | 'highlight' | null>(null), marked = !!p.marks?.length
   const phone = usePhone(), byFinger = useTouch(), slim = phone || byFinger, HEAD = slim ? 46 : 128, head = useRef(HEAD); head.current = HEAD
   const dur = projectDuration(p), width = Math.max(view.width - HEAD, (dur + 4) * zoom + 160)
   useEffect(() => { const el = box.current!, ro = new ResizeObserver(() => setView({ left: el.scrollLeft, width: el.clientWidth })); ro.observe(el); return () => ro.disconnect() }, [])
@@ -52,7 +54,7 @@ export function Timeline() {
   /** Pulls a time to the playhead or to a clip edge when it is within 8 px. */
   const pull = (base: Project, skip: string[], times: number[], off: boolean) => {
     if (!useEditor.getState().snap || off) { setMark(null); return 0 }
-    const marks = [0, usePlayback.getState().t, ...base.tracks.flatMap(t => t.clips).filter(c => !skip.includes(c.id)).flatMap(c => [c.start, clipEnd(c)])]
+    const marks = [0, usePlayback.getState().t, ...(base.marks ?? []).map(m => m.t), ...base.tracks.flatMap(t => t.clips).filter(c => !skip.includes(c.id)).flatMap(c => [c.start, clipEnd(c)])]
     let by = 8 / zoom, at: number | null = null
     for (const m of marks) for (const t of times) if (Math.abs(m - t) < Math.abs(by)) { by = m - t; at = m }
     setMark(at); return at === null ? 0 : by
@@ -110,6 +112,7 @@ export function Timeline() {
     <div className="tl-tools">
       <IconButton icon="cut" label={tr('Split at the playhead (S)', 'Dividir no cursor (S)')} onClick={split} disabled={!dur} /><IconButton icon="copy" label={tr('Duplicate (Ctrl+D)', 'Duplicar (Ctrl+D)')} onClick={duplicate} disabled={!hasClip} /><IconButton icon="trash" label={tr('Delete (Del)', 'Excluir (Del)')} onClick={() => remove()} disabled={!hasClip} />
       <button type="button" className="btn small" disabled={!hasClip} onClick={() => remove(true)} title="Shift+Del" data-wide>{tr('Delete and close gap', 'Excluir e fechar o espaço')}</button>
+      <MarkButton p={p} />{marked && <button type="button" className="btn small" data-wide onClick={() => setExtra('highlight')}>{tr('Highlight cut', 'Cortar destaques')}</button>}<IconButton icon="mic" label={tr('Record narration', 'Gravar narração')} onClick={() => setExtra('voice')} />
       <span className="spacer" /><IconButton icon="magnet" on={snap} label={tr('Snapping', 'Encaixe')} onClick={() => useEditor.setState({ snap: !snap })} />
       <button type="button" className="btn small" onClick={fit} disabled={!dur}>{tr('Fit', 'Ajustar')}</button>
       <input type="range" className="zoom" data-wide aria-label={tr('Zoom', 'Zoom')} min={Math.log(3)} max={Math.log(400)} step="0.01" value={Math.log(zoom)} style={{ ['--fill' as string]: `${((Math.log(zoom) - Math.log(3)) / (Math.log(400) - Math.log(3))) * 100}%` }} onChange={e => setZoom(Math.exp(+e.target.value))} />
@@ -118,7 +121,7 @@ export function Timeline() {
       onDragOver={e => { if (e.dataTransfer.types.includes('text/x-starvault')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
       onDrop={e => { const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (!a) return; e.preventDefault(); e.stopPropagation(); const on = trackAt(e.clientY), t = p.tracks.find(x => x.id === on && !x.locked && x.kind === (a.type === 'audio' ? 'audio' : 'visual')); addAsset(a, { start: onFrame(timeAt(e.clientX)), track: t?.id }) }}>
       <div className="tl-body" style={{ width: width + HEAD }} onPointerDown={e => { if (e.target === e.currentTarget && e.pointerType === 'mouse' && e.button === 0) lasso(e, several || e.shiftKey || e.ctrlKey || e.metaKey) }}>
-        <div className="tl-ruler" onPointerDown={scrub}><i className="corner-cell" /><Ruler head={HEAD} zoom={zoom} from={view.left / zoom} to={(view.left + view.width) / zoom} /><Playhead head={HEAD} zoom={zoom} gem /></div>
+        <div className="tl-ruler" onPointerDown={scrub}><i className="corner-cell" /><Ruler head={HEAD} zoom={zoom} from={view.left / zoom} to={(view.left + view.width) / zoom} /><MarkFlags p={p} head={HEAD} zoom={zoom} /><Playhead head={HEAD} zoom={zoom} gem /></div>
         {list.map(t => <div key={t.id} className={`lane ${t.kind} ${t.hidden || (t.kind === 'audio' && t.muted) ? 'off' : ''} ${t.locked ? 'locked' : ''}`} data-track={t.id}>
           {slim ? <button type="button" className="lane-head" aria-label={tr(`Options for layer ${t.name}`, `Opções da camada ${t.name}`)} onClick={() => setLayer(t.id)}><b>{t.name}</b>{(t.locked || t.hidden || t.muted) && <Icon name={t.locked ? 'lock' : t.hidden ? 'eyeoff' : 'mute'} size={14} />}</button> : <div className="lane-head"><b>{t.name}</b>
             {t.kind === 'visual' && <IconButton icon={t.hidden ? 'eyeoff' : 'eye'} on={t.hidden} label={t.hidden ? tr(`Show ${t.name}`, `Mostrar ${t.name}`) : tr(`Hide ${t.name}`, `Ocultar ${t.name}`)} onClick={() => flag(t, 'hidden')} />}
@@ -137,6 +140,8 @@ export function Timeline() {
         <Playhead head={HEAD} zoom={zoom} />
       </div>
     </div>
+    {phone && marked && !hasClip && extra !== 'voice' && <button type="button" className="btn small cut-chip" onClick={() => setExtra('highlight')}>{tr('Highlight cut', 'Cortar destaques')}</button>}
+    {extra === 'voice' && <Recorder onClose={() => setExtra(null)} />}{extra === 'highlight' && <HighlightDialog p={p} onClose={() => setExtra(null)} />}
     {p.tracks.filter(t => t.id === layer).map(t => <Dialog key={t.id} title={tr(`Layer ${t.name}`, `Camada ${t.name}`)} onClose={() => setLayer(null)}><div className="sheet-list">
       {t.kind === 'visual' && <button type="button" aria-pressed={t.hidden} onClick={() => flag(t, 'hidden')}><Icon name={t.hidden ? 'eyeoff' : 'eye'} />{t.hidden ? tr('Hidden. Tap to show', 'Oculta. Toque para mostrar') : tr('Hide this layer', 'Ocultar esta camada')}</button>}
       <button type="button" aria-pressed={t.muted} onClick={() => flag(t, 'muted')}><Icon name={t.muted ? 'mute' : 'sound'} />{t.muted ? tr('Muted. Tap to hear it', 'Sem som. Toque para ouvir') : tr('Mute this layer', 'Silenciar esta camada')}</button>

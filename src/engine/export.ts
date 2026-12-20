@@ -5,7 +5,9 @@ import {
 } from 'mediabunny'
 import { clipEnd, projectDuration } from '../model/ops'
 import type { Clip, Project } from '../model/types'
+import { levelAt, type Point } from '../model/voice'
 import { assetBlob, getAsset } from '../store/library'
+import { duckOf } from './duck'
 import { activeItems, drawFrame, loadFonts, sourceTime, type Ctx, type Frame } from './render'
 
 const bitmaps = new Map<string, Promise<ImageBitmap>>()
@@ -67,7 +69,9 @@ const RATE = 48000
 class Mixer {
   private sinks = new Map<string, Promise<{ input: Input; sink: AudioBufferSink; dur: number } | null>>()
   readonly clips: Clip[]
+  private duck: Point[]
   constructor(p: Project) {
+    this.duck = duckOf(p)
     this.clips = p.tracks.filter(t => !t.muted).flatMap(t => t.clips).filter(c => (c.type === 'audio' || c.type === 'video') && c.volume > 0 && getAsset(c.asset)?.audio)
   }
   private sink(ref: string) {
@@ -87,7 +91,13 @@ class Mixer {
       if (to <= from) continue
       const s = await this.sink(c.asset!)
       if (!s) continue
-      const gain = ctx.createGain(); gain.connect(ctx.destination)
+      const gain = ctx.createGain()
+      if (c.voice || !this.duck.length) gain.connect(ctx.destination)
+      else { // a second gain follows the narration, with the same curve as the preview
+        const under = ctx.createGain(); gain.connect(under); under.connect(ctx.destination)
+        under.gain.setValueAtTime(levelAt(this.duck, from), from - a)
+        for (const t of [...this.duck.map(q => q.t).filter(t => t > from && t < to), to]) under.gain.linearRampToValueAtTime(levelAt(this.duck, t), t - a)
+      }
       const level = (t: number) => c.volume * Math.min(1, c.fadeIn ? (t - c.start) / c.fadeIn : 1) * Math.min(1, c.fadeOut ? (clipEnd(c) - t) / c.fadeOut : 1)
       const marks = [from, c.start + c.fadeIn, clipEnd(c) - c.fadeOut, to].filter(t => t >= from && t <= to).sort((x, y) => x - y)
       gain.gain.setValueAtTime(Math.max(0, level(from)), from - a)

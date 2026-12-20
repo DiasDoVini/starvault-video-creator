@@ -3,6 +3,8 @@ import { clipEnd, projectDuration } from '../model/ops'
 import type { Clip, Project } from '../model/types'
 import { useEditor, usePlayback } from '../store/editor'
 import { getAsset, useLibrary } from '../store/library'
+import { levelAt } from '../model/voice'
+import { duckOf } from './duck'
 import { activeItems, drawFrame, loadFonts, sourceTime, type Frame } from './render'
 
 const images = new Map<string, HTMLImageElement>()
@@ -25,6 +27,8 @@ class Player {
   private media = new Map<string, Media>()
   /** The part of the canvas that is on screen, in fractions of it. */
   private seen = { x: 0, y: 0, w: 1, h: 1 }
+  /** Clips that stay silent for now, while a narration is recorded. */
+  quiet: ((c: Clip) => boolean) | null = null
   private raf = 0; private base = 0; private began = 0; private queued = false
 
   constructor() {
@@ -89,6 +93,7 @@ class Player {
   private reset() { for (const id of [...this.media.keys()]) this.drop(id) }
 
   private sync(p: Project, t: number, playing: boolean) {
+    const duck = duckOf(p)
     const live = new Map<string, { c: Clip; lt: number; muted: boolean }>()
     for (const tr of p.tracks) for (const c of tr.clips)
       if ((c.type === 'audio' || c.type === 'video') && c.start <= t + 1e-6 && t < clipEnd(c) && (c.type === 'audio' ? !tr.muted : !tr.hidden || !tr.muted)) live.set(c.id, { c, lt: t - c.start, muted: tr.muted })
@@ -99,7 +104,7 @@ class Player {
       if (!el) continue
       const a = getAsset(c.asset), want = sourceTime(c, lt, a?.duration), end = !c.loop && a?.duration && c.in + lt * c.speed >= a.duration
       // iPhones ignore volume, so silence also goes through muted
-      const level = muted ? 0 : gainAt(c, lt), m = this.media.get(c.id)!
+      const level = muted || this.quiet?.(c) ? 0 : gainAt(c, lt) * (c.voice ? 1 : levelAt(duck, t)), m = this.media.get(c.id)!
       el.volume = level; el.muted = !level || !!m.silent
       if (playing && !end) {
         if (el.playbackRate !== c.speed) el.playbackRate = c.speed

@@ -93,7 +93,7 @@ export function removeClips(p: Project, ids: string[], ripple = false) {
   }
   if (p.kind === 'image') p.tracks = p.tracks.filter((t, i) => t.clips.length || i === 0)
 }
-const shiftKeys = (keys: Clip['keys'], by: number): Clip['keys'] => {
+export const shiftKeys = (keys: Clip['keys'], by: number): Clip['keys'] => {
   const out: Clip['keys'] = {}
   for (const [prop, list] of Object.entries(keys) as [KeyProp, Key[]][]) {
     if (!list.length) continue
@@ -272,6 +272,7 @@ export function patchClip(c: Clip, raw: unknown): Clip {
   }
   const group = typeof p.group === 'string' ? p.group.slice(0, 60) : c.group
   if (group) n.group = group
+  if (bool(p.voice, !!c.voice)) n.voice = true
   const t = obj(p.tpl), tpl = typeof t.id === 'string' && Number.isInteger(t.i) ? { id: t.id.slice(0, 40), i: t.i as number, v: Object.fromEntries(Object.entries(obj(t.v)).filter(e => typeof e[1] === 'string').slice(0, 20).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 400)])) } : c.tpl
   if (tpl) n.tpl = tpl
   if (c.type === 'text') {
@@ -314,6 +315,9 @@ export function readProject(raw: unknown): Project {
     out.tracks.push(t)
   }
   if (!out.tracks.length) out.tracks = base.tracks
+  const marks = (Array.isArray(p.marks) ? p.marks : []).map(obj).filter(m => typeof m.t === 'number' && Number.isFinite(m.t)).slice(0, 500)
+  if (marks.length && out.kind === 'video') out.marks = marks.map(m => ({ id: id(m.id, 'k'), t: num(m.t, 0, 0) })).sort((a, b) => a.t - b.t)
+  if (typeof p.duck === 'number') out.duck = num(p.duck, 0.7, 0, 1)
   return out
 }
 

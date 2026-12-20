@@ -7,11 +7,11 @@ import { WebSocket } from 'ws'
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const step = (name, v) => console.log(`ok  ${name}`, v === undefined ? '' : JSON.stringify(v))
-/** PORT_SHIFT moves the debugging port, so several copies of the tests can run at the same time. */
-export async function launch(out, wanted = 9377) {
+/** extra: more Chrome arguments, such as a fake microphone. PORT_SHIFT moves the debugging port, so several copies of the tests can run at the same time. */
+export async function launch(out, wanted = 9377, extra = []) {
   const debug = wanted + (Number(process.env.PORT_SHIFT) || 0)
   const tmp = mkdtempSync(join(tmpdir(), 'sv-e2e-')), chrome = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-  const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${join(tmp, 'profile')}`, '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--window-size=1440,900', `--lang=${process.env.BROWSER_LANG ?? 'en-US'}`, 'about:blank'], { stdio: 'ignore' })
+  const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${join(tmp, 'profile')}`, '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--window-size=1440,900', `--lang=${process.env.BROWSER_LANG ?? 'en-US'}`, ...extra, 'about:blank'], { stdio: 'ignore' })
   let n = 0, target
   const waits = new Map(), problems = []
   for (let i = 0; i < 60 && !target; i++) { await sleep(200); target = await fetch(`http://127.0.0.1:${debug}/json`).then(r => r.json()).then(l => l.find(t => t.type === 'page')).catch(() => null) }

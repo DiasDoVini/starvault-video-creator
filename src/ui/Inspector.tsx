@@ -8,6 +8,7 @@ import { TEMPLATES, updateScene } from '../model/templates'
 import { getAsset, refOf, useLibrary } from '../store/library'
 import { Align } from './Align'
 import { addText } from './Library'
+import { DuckRange } from './Record'
 import { duplicate, remove, shift, srcDur } from './act'
 import { Check, Color, Dialog, Icon, IconButton, Num, Pick, Range, Section } from './bits'
 
@@ -133,6 +134,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
     {video && hasSound && <Section title={tr('Sound', 'Som')}>
       <Range label={tr('Volume', 'Volume')} value={c.volume} onChange={v => set(x => { x.volume = v }, 'vol')} {...end} />
       <div className="pair"><Num label={tr('Fade in', 'Subida')} unit="s" value={c.fadeIn} step={0.1} digits={1} min={0} max={60} onChange={v => set(x => { x.fadeIn = v }, 'fi')} {...end} /><Num label={tr('Fade out', 'Descida')} unit="s" value={c.fadeOut} step={0.1} digits={1} min={0} max={60} onChange={v => set(x => { x.fadeOut = v }, 'fo')} {...end} /></div>
+      <Check label={tr('This is a narration', 'Isto é uma narração')} value={!!c.voice} onChange={v => set(x => { if (v) x.voice = true; else delete x.voice })} />{c.voice && <DuckRange />}
     </Section>}
 
     {visual && <Section title={tr('Look', 'Aparência')} open={!video && !all('text')}>

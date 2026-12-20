@@ -4,6 +4,7 @@ import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
 } from './model/ops'
 import { readBrand } from './model/brand'
+import { addMark, highlightCut, highlightRanges, mainTrack, otherTracks } from './model/marks'
 import { chapterProblems, checkPost, draftPost, setPost } from './model/publish'
 import { TEMPLATES, applyTemplate } from './model/templates'
 import { FORMATS } from './model/types'
@@ -31,6 +32,7 @@ export function compactClip(c: Clip, p: Project) {
 }
 const describe = (p: Project) => ({
   id: p.id, name: p.name, kind: p.kind, width: p.width, height: p.height, fps: p.fps, background: p.background, duration: round(projectDuration(p)),
+  ...(p.marks?.length && { marks: round(p.marks.map(m => m.t)) }), ...(p.duck !== undefined && { ducking: p.duck }),
   tracks: p.tracks.map((t, i) => ({ id: t.id, name: t.name, kind: t.kind, layer: i, ...(t.muted && { muted: true }), ...(t.hidden && { hidden: true }), ...(t.locked && { locked: true }), clips: t.clips.map(c => compactClip(c, p)) })),
 })
 const brief = (a: Asset) => ({ asset: refOf(a), type: a.type, category: a.cat, name: a.name, ...(a.heroes.length && { heroes: a.heroes }), ...(a.w && { w: a.w, h: a.h }), ...(a.duration && { duration: a.duration }), ...(a.alpha && { transparent: true }), ...(a.type === 'video' && { hasAudio: !!a.audio }), ...(a.item && { item: { type: a.item.kind, price: a.item.price, maxStack: a.item.stack, description: a.item.text } }) })
@@ -67,6 +69,7 @@ function updateClip(p: Project, q: P) {
   const moved = next.start !== f.clip.start || next.duration !== f.clip.duration || q.track
   const want = next.start, at = f.clip.start
   Object.assign(f.clip, next, { start: at })
+  if (!next.voice) delete f.clip.voice
   if (moved && !moveClips(p, [f.clip.id], want - at, q.track)) throw new Error(`Clip ${q.id} does not fit there: it would overlap`)
   return f.clip.id
 }
@@ -100,9 +103,27 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
     if (q.name) p.name = String(q.name).slice(0, 120)
     if (isColor(q.background) && q.background) p.background = q.background
     if (q.fps) p.fps = clamp(num(q.fps, 'fps'), 1, 120)
+    if (q.ducking !== undefined) p.duck = clamp(num(q.ducking, 'ducking'), 0, 1)
     const f = FORMATS.find(f => f.id === q.format), w = f?.w ?? q.width, h = f?.h ?? q.height
     if (w && h) resizeProject(p, clamp(Math.round(num(w, 'width')), 16, 7680), clamp(Math.round(num(h, 'height')), 16, 7680))
     return true
+  },
+  set_marks: (p, q) => {
+    if (p.kind === 'image') throw new Error('An image project has no time to mark')
+    if (!Array.isArray(q.times)) throw new Error('times must be a list of seconds')
+    const times = q.times.slice(0, 500).map((t: unknown) => num(t, 'time'))
+    p.marks = []; for (const t of times) addMark(p, t)
+    return p.marks.map(m => m.t)
+  },
+  highlight_cut: (p, q) => {
+    const main = p.tracks.find(t => t.id === q.main) ?? mainTrack(p), others = otherTracks(p).filter(t => t !== main), ranges = highlightRanges(p, num(q.before ?? 4, 'before'), num(q.after ?? 2, 'after'))
+    if (!p.marks?.length) throw new Error('There are no marks. Call set_marks first')
+    if (!main || main.locked) throw new Error('Every layer with clips is locked')
+    if (!ranges.length) throw new Error('Nothing would be left')
+    if (others.length && q.tracks === undefined) throw new Error(`Other layers have clips too: ${others.map(t => `${t.name} (${t.id}, ${t.kind}, ${t.clips.length} clips)`).join(', ')}. Ask the person which ones to cut together with ${main.name}, then pass tracks: "all", or a list of track ids, or [] for none. Layers left out only stop at the new end`)
+    const also = q.tracks === 'all' ? others.map(t => t.id) : (Array.isArray(q.tracks) ? q.tracks : []).map(String)
+    for (const id of also) { const t = p.tracks.find(t => t.id === id); if (!t) throw new Error(`No track with id "${id}"`); if (t.locked) throw new Error(`Track ${t.name} is locked`) }
+    return { parts: ranges.length, duration: highlightCut(p, ranges, [main.id, ...also]) }
   },
   add_captions: (p, q) => {
     const list = q.srt ? parseSrt(String(q.srt)) : (q.captions ?? []).map((c: P) => ({ start: num(c.start, 'start'), end: num(c.end, 'end'), text: String(c.text) }))

@@ -16,6 +16,7 @@ import { Stage } from './Stage'
 import { Timeline, rows } from './Timeline'
 import { CopyDialog } from './Variants'
 import { copy, duplicate, nudge, paste, pickClip, remove, split } from './act'
+import { toggleMark } from './Marks'
 import { Icon, IconButton, Menu, oops } from './bits'
 import { useKeyboard, usePhone } from './screen'
 import { isMulti } from './view'
@@ -32,7 +33,7 @@ function keys(e: KeyboardEvent) {
   const act: (() => void) | undefined =
     mod && k === 'z' ? (big ? redo : undo) : mod && k === 'y' ? redo : mod && k === 'd' ? duplicate : mod && k === 'c' ? copy : mod && k === 'x' ? () => { copy(); remove() } : mod && k === 'a' ? () => select(p.tracks.filter(x => !x.locked).flatMap(x => x.clips.map(c => c.id)))
       : mod || e.altKey ? undefined
-        : e.key === ' ' ? ((e.target as HTMLElement).matches('button, summary, a, input') ? undefined : player.toggle) : k === 's' ? split : e.key === 'Delete' || e.key === 'Backspace' ? () => remove(big) : e.key === 'Escape' ? () => select([])
+        : e.key === ' ' ? ((e.target as HTMLElement).matches('button, summary, a, input') ? undefined : player.toggle) : k === 's' ? split : k === 'm' && !image ? (e.repeat ? () => {} : toggleMark) : e.key === 'Delete' || e.key === 'Backspace' ? () => remove(big) : e.key === 'Escape' ? () => select([])
           : e.key.startsWith('Arrow') && (e.target as HTMLElement).matches('input') ? undefined
             : e.key === 'ArrowLeft' ? () => (image ? nudge(big ? -10 : -1, 0) : to((Math.round(t * p.fps) - (big ? p.fps : 1)) / p.fps)) : e.key === 'ArrowRight' ? () => (image ? nudge(big ? 10 : 1, 0) : to((Math.round(t * p.fps) + (big ? p.fps : 1)) / p.fps))
               : e.key === 'ArrowUp' ? () => (image ? nudge(0, big ? -10 : -1) : to(cuts().filter(x => x < t - 0.01).at(-1))) : e.key === 'ArrowDown' ? () => (image ? nudge(0, big ? 10 : 1) : to(cuts().find(x => x > t + 0.01)))
