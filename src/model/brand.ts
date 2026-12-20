@@ -52,6 +52,8 @@ const LOGO: Record<string, Spot> = {
   end: (w, h, u, tall) => (tall ? [w / 2, h * 0.42, 250 * u] : [w / 2, h * 0.625, Math.min(w * 0.105, 200 * u)]),
   'thumb-hero': (w, h, u, tall) => (tall ? [w * 0.88, h * 0.05, 110 * u] : [w * 0.07, h * 0.9, 130 * u]),
   'tier-list': (_w, _h, u) => [90 * u, 84 * u, 110 * u],
+  bracket: corner, scoreboard: corner, lineup: corner, schedule: corner,
+  'starting-soon': (w, h, u) => [w / 2, h / 2 + 355 * u, 140 * u], 'be-right-back': (w, h, u) => [w / 2, h / 2 + 355 * u, 140 * u],
   rank: corner, victory: corner, build: (_w, _h, u) => [84 * u, 84 * u, 110 * u],
   'before-after': (w, h, u) => (w > h * 1.3 ? [95 * u, h - 95 * u, 120 * u] : h > w * 1.5 ? corner(w, h, u) : null),
 }

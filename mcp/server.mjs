@@ -235,19 +235,21 @@ tool('render_frame', 'Renders the project at a time and returns the picture. Sev
   const r = await call('render_frame', a)
   return { content: [{ type: 'image', data: r.data.toString('base64'), mimeType: r.result.type }] }
 })
-tool('export', 'Renders the final file and saves it on this computer. The browser does the work, so a long video takes a while.', {
-  path: z.string().describe('Absolute path ending in .mp4, .webm, .png, .jpg or .webp'), overwrite: z.boolean().optional(), height: z.number().optional().describe('Short side in pixels, such as 1080 or 720'), width: z.number().optional().describe('For images'), fps: z.number().optional(),
+tool('export', 'Renders the final file and saves it on this computer. The browser does the work, so a long video takes a while. A transparent background works in .webm (a Media Source in OBS), .gif, .apng and .zip (one PNG per frame).', {
+  path: z.string().describe('Absolute path ending in .mp4, .webm, .gif, .apng, .zip, .png, .jpg or .webp'), overwrite: z.boolean().optional(), height: z.number().optional().describe('Short side in pixels, such as 1080 or 720'), width: z.number().optional().describe('For images and animated pictures'), fps: z.number().optional(),
   quality: z.enum(['draft', 'standard', 'high']).optional(), from: z.number().optional(), to: z.number().optional(), time: z.number().optional().describe('Which moment to save when the file is an image'), transparent: z.boolean().optional(),
+  for: z.enum(['emoji', 'sticker']).optional().describe('Discord emoji (.gif) or sticker (.apng): square, short, and made smaller until Discord accepts it'), square: z.enum(['fit', 'crop']).optional(), plays: z.number().min(0).optional().describe('GIF and APNG: 0 repeats forever'),
+  colors: z.number().min(0).max(256).optional().describe('GIF and APNG. 0 keeps every color in an APNG'), dither: z.enum(['pattern', 'fine', 'none']).optional(), max_bytes: z.number().optional().describe('GIF and APNG: gives up colors and frames until the file is smaller'),
 }, { ...WRITE, destructiveHint: true }, async ({ path, overwrite, ...a }, extra) => {
   if (!isAbsolute(path)) throw new Error('path must be absolute')
   const to = resolve(path), format = extname(to).slice(1).toLowerCase()
-  if (!['mp4', 'webm', 'png', 'jpg', 'webp'].includes(format)) throw new Error('The file name must end in .mp4, .webm, .png, .jpg or .webp')
+  if (!['mp4', 'webm', 'gif', 'apng', 'zip', 'png', 'jpg', 'webp'].includes(format)) throw new Error('The file name must end in .mp4, .webm, .gif, .apng, .zip, .png, .jpg or .webp')
   if (!existsSync(dirname(to))) throw new Error(`Folder not found: ${dirname(to)}`)
   if (existsSync(to) && !overwrite) throw new Error(`${to} already exists. Pass overwrite: true or choose another name`)
   const progressToken = extra?._meta?.progressToken; let last = 0
   const onProgress = (p, message) => { if (progressToken !== undefined && Date.now() - last > 1000) { last = Date.now(); extra.sendNotification({ method: 'notifications/progress', params: { progressToken, progress: p, total: 1, message } }).catch(() => {}) } }
   const r = await call('export', { ...a, format }, { saveTo: to, onProgress })
-  return text({ saved: to, bytes: statSync(to).size, codec: r.result.codec })
+  return text({ saved: to, bytes: statSync(to).size, codec: r.result.codec, ...(r.result.note && { note: r.result.note }) })
 })
 
 await server.connect(new StdioServerTransport())

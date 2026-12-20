@@ -1,4 +1,5 @@
 // Every action an agent can take. The MCP server, window.starvault and parts of the interface all call run().
+import { exportAnimation } from './engine/animation'
 import { exportVideo, fileName, renderStill, type ExportOptions } from './engine/export'
 import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
@@ -14,6 +15,7 @@ import { brandProject, saveBrand, sceneBrand, useBrand } from './store/brand'
 import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
 import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
+import { animOptions } from './model/outputs'
 
 type P = Record<string, any>
 /** A command may return a file. The caller decides whether to download it or send it to the agent. */
@@ -232,11 +234,17 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   },
   export: async (q, ctx) => {
     const p = current()
+    if (['gif', 'apng', 'zip'].includes(q.format)) {
+      if (p.kind === 'image') throw new Error('An image has one frame. Export it as png, jpg or webp')
+      const o = animOptions(p, q), r = await exportAnimation(p, o, (v, i) => ctx.onProgress?.(v, `${i.frame} of ${i.frames} frames`), ctx.signal)
+      return { ...r, name: fileName(p, r.ext), ...(o.bytes && r.blob.size >= o.bytes && { note: `Larger than the ${o.bytes} bytes asked for. Export a shorter part` }) }
+    }
     if (p.kind === 'image' || ['png', 'jpg', 'webp'].includes(q.format)) {
       const ext = q.format === 'jpg' ? 'jpg' : q.format === 'webp' ? 'webp' : 'png'
       return { blob: await renderStill(p, q.time ?? 0, { width: q.width, type: ext === 'jpg' ? 'image/jpeg' : `image/${ext}` as 'image/png', transparent: !!q.transparent }), ext, name: fileName(p, ext) }
     }
-    const o: ExportOptions = { height: q.height, fps: q.fps, format: q.format === 'webm' ? 'webm' : 'mp4', quality: ['draft', 'standard', 'high'].includes(q.quality) ? q.quality : 'standard', from: q.from, to: q.to }
+    const o: ExportOptions = { height: q.height, fps: q.fps, format: q.format === 'webm' ? 'webm' : 'mp4', quality: ['draft', 'standard', 'high'].includes(q.quality) ? q.quality : 'standard', from: q.from, to: q.to, transparent: !!q.transparent }
+    if (o.transparent && o.format !== 'webm') throw new Error('Only webm keeps a transparent background in a video. gif, apng and zip do too')
     const r = await exportVideo(p, o, (v, i) => ctx.onProgress?.(v, `${i.frame} of ${i.frames} frames`), ctx.signal)
     return { ...r, name: fileName(p, r.ext) }
   },

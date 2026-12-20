@@ -132,7 +132,7 @@ async function gather(sink: AudioBufferSink, from: number, to: number): Promise<
 }
 
 /* ---------- video ---------- */
-export interface ExportOptions { height?: number; fps?: number; format?: 'mp4' | 'webm'; quality?: 'draft' | 'standard' | 'high'; from?: number; to?: number }
+export interface ExportOptions { height?: number; fps?: number; format?: 'mp4' | 'webm'; quality?: 'draft' | 'standard' | 'high'; from?: number; to?: number; /** Keeps the background see-through. Only in a WebM. */ transparent?: boolean }
 const BPP = { draft: 0.05, standard: 0.1, high: 0.18 }
 export const canExport = () => typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2)
@@ -149,23 +149,9 @@ async function makeTarget(ext: string): Promise<{ target: StreamTarget | BufferT
   }
 }
 
-export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?: (done: number, info: { frame: number; frames: number }) => void, signal?: AbortSignal): Promise<{ blob: Blob; ext: string; codec: string; silent?: true }> {
-  const total = projectDuration(p), from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), fps = o.fps ?? p.fps
-  if (!(to > from)) throw new Error('The timeline is empty')
-  if (!canExport()) throw new Error('This browser cannot encode video. Use a recent Chrome, Edge, Firefox or Safari')
-  await loadFonts()
-  const k = (o.height ?? Math.min(p.width, p.height)) / Math.min(p.width, p.height), W = even(p.width * k), H = even(p.height * k)
-  const webm = o.format === 'webm', bitrate = Math.round(W * H * Math.min(fps, 60) * BPP[o.quality ?? 'standard'])
-  const codec = await getFirstEncodableVideoCodec(webm ? ['vp9', 'vp8', 'av1'] : ['avc', 'hevc', 'av1', 'vp9'], { width: W, height: H, bitrate })
-  if (!codec) throw new Error(`This browser has no encoder for ${W}×${H}. Try a smaller size`)
-  const mixer = new Mixer(p), audioCodec = mixer.clips.length ? await getFirstEncodableAudioCodec(webm ? ['opus', 'vorbis'] : ['aac', 'opus', 'mp3'], { numberOfChannels: 2, sampleRate: RATE, bitrate: 192000 }) : null
-  const ext = webm ? 'webm' : 'mp4', sink = await makeTarget(ext)
-  const output = new Output({ format: webm ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: sink.target instanceof BufferTarget ? 'in-memory' : false }), target: sink.target })
-  const cv = new OffscreenCanvas(W, H), ctx = cv.getContext('2d', { alpha: false })! as Ctx
-  const video = new CanvasSource(cv, { codec, bitrate, keyFrameInterval: 2 }), audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: 192000 }) : null
-  output.addVideoTrack(video, { frameRate: fps })
-  if (audio) output.addAudioTrack(audio)
-
+/** Paints a stretch of the timeline on the canvas, frame by frame and in order. */
+export async function paintFrames(p: Project, cv: OffscreenCanvas, { from, to, fps, transparent }: { from: number; to: number; fps: number; transparent?: boolean }, each: (i: number, t: number, frames: number) => Promise<unknown>, signal?: AbortSignal) {
+  const total = projectDuration(p), { width: W, height: H } = cv, ctx = cv.getContext('2d', { alpha: !!transparent })! as Ctx
   // plan every source time up front, so each file is decoded once and in order
   const frames = Math.max(1, Math.round((to - from) * fps)), plan = new Map<string, { clip: Clip; times: number[]; last: number }>()
   const timeOf = (i: number) => Math.min(from + i / fps, total - 1e-4)
@@ -174,14 +160,11 @@ export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?
     const e = plan.get(clip.id) ?? { clip, times: [], last: 0 }
     e.times.push(sourceTime(clip, lt, getAsset(clip.asset)?.duration)); e.last = i; plan.set(clip.id, e)
   }
-  const readers = new Map<string, Reader>(), CHUNK = 10
+  const readers = new Map<string, Reader>()
   try {
-    await output.start()
-    let mixed = from
     for (let i = 0; i < frames; i++) {
       signal?.throwIfAborted()
       const t = timeOf(i)
-      if (audio && t >= mixed - 1 && mixed < to) { const end = Math.min(to, mixed + CHUNK); await audio.add(await mixer.chunk(mixed, end)); mixed = end }
       const samples = new Map<string, VideoSample>(), stills = new Map<string, ImageBitmap>()
       for (const { clip: c } of videoClips(p, t)) {
         if (!c.asset || !getAsset(c.asset)) continue
@@ -193,11 +176,41 @@ export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?
         }
       }
       ctx.setTransform(W / p.width, 0, 0, H / p.height, 0, 0)
-      drawFrame(ctx, p, t, c => { const s = samples.get(c.id), b = stills.get(c.id); return s ? sampleFrame(s) : b ? { img: b, w: b.width, h: b.height } : null })
-      await video.add(i / fps, 1 / fps)
+      drawFrame(ctx, p, t, c => { const s = samples.get(c.id), b = stills.get(c.id); return s ? sampleFrame(s) : b ? { img: b, w: b.width, h: b.height } : null }, { transparent })
+      await each(i, t, frames)
       for (const [id, r] of readers) if (plan.get(id)!.last <= i) { await r.close(); readers.delete(id) }
-      onProgress?.((i + 1) / frames, { frame: i + 1, frames })
     }
+  } finally { await Promise.all([...readers.values()].map(r => r.close().catch(() => {}))) }
+}
+
+/** Transparent video needs VP9 or VP8 in a WebM. Not every browser can write them. */
+export const canExportClear = async (w = 1920, h = 1080) => canExport() && !!(await getFirstEncodableVideoCodec(['vp9', 'vp8'], { width: even(w), height: even(h), bitrate: 4e6 }))
+
+export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?: (done: number, info: { frame: number; frames: number }) => void, signal?: AbortSignal): Promise<{ blob: Blob; ext: string; codec: string; silent?: true }> {
+  const total = projectDuration(p), from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), fps = o.fps ?? p.fps
+  if (!(to > from)) throw new Error('The timeline is empty')
+  if (!canExport()) throw new Error('This browser cannot encode video. Use a recent Chrome, Edge, Firefox or Safari')
+  await loadFonts()
+  const k = (o.height ?? Math.min(p.width, p.height)) / Math.min(p.width, p.height), W = even(p.width * k), H = even(p.height * k)
+  const clear = !!o.transparent, webm = clear || o.format === 'webm', bitrate = Math.round(W * H * Math.min(fps, 60) * BPP[o.quality ?? 'standard'])
+  const codec = await getFirstEncodableVideoCodec(clear ? ['vp9', 'vp8'] : webm ? ['vp9', 'vp8', 'av1'] : ['avc', 'hevc', 'av1', 'vp9'], { width: W, height: H, bitrate })
+  if (!codec) throw new Error(clear ? 'This browser cannot make transparent video. Use Chrome on a computer, or export the frames as PNG' : `This browser has no encoder for ${W}×${H}. Try a smaller size`)
+  const mixer = new Mixer(p), audioCodec = mixer.clips.length ? await getFirstEncodableAudioCodec(webm ? ['opus', 'vorbis'] : ['aac', 'opus', 'mp3'], { numberOfChannels: 2, sampleRate: RATE, bitrate: 192000 }) : null
+  const ext = webm ? 'webm' : 'mp4', sink = await makeTarget(ext)
+  const output = new Output({ format: webm ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: sink.target instanceof BufferTarget ? 'in-memory' : false }), target: sink.target })
+  const cv = new OffscreenCanvas(W, H), video = new CanvasSource(cv, { codec, bitrate, keyFrameInterval: 2, alpha: clear ? 'keep' : 'discard' }), audio = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: 192000 }) : null
+  output.addVideoTrack(video, { frameRate: fps })
+  if (audio) output.addAudioTrack(audio)
+
+  const CHUNK = 10
+  try {
+    await output.start()
+    let mixed = from
+    await paintFrames(p, cv, { from, to, fps, transparent: clear }, async (i, t, frames) => {
+      if (audio && t >= mixed - 1 && mixed < to) { const end = Math.min(to, mixed + CHUNK); await audio.add(await mixer.chunk(mixed, end)); mixed = end }
+      await video.add(i / fps, 1 / fps)
+      onProgress?.((i + 1) / frames, { frame: i + 1, frames })
+    }, signal)
     if (audio) while (mixed < to) { const end = Math.min(to, mixed + CHUNK); await audio.add(await mixer.chunk(mixed, end)); mixed = end }
     await output.finalize()
     const blob = await sink.done()
@@ -206,7 +219,7 @@ export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?
     if (output.state !== 'finalized' && output.state !== 'canceled') await output.cancel().catch(() => {})
     await sink.drop()
     throw e
-  } finally { await Promise.all([...readers.values()].map(r => r.close().catch(() => {}))); await mixer.close() }
+  } finally { await mixer.close() }
 }
 /** Opens the system's share sheet, where a phone can save to the gallery or send straight to an app. */
 export const canShare = (blob: Blob, name: string) => !!navigator.canShare?.({ files: [new File([blob], name, { type: blob.type })] })
