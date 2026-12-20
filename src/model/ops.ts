@@ -298,6 +298,8 @@ export function readProject(raw: unknown): Project {
     ...base, id: typeof p.id === 'string' && /^[\w-]{1,40}$/.test(p.id) ? p.id : base.id, name: str(p.name, 'Untitled', 120), width: Math.round(num(p.width, 1920, 16, 7680)), height: Math.round(num(p.height, 1080, 16, 7680)),
     fps: num(p.fps, 30, 1, 120), background: color(p.background, base.background), created: num(p.created, base.created, 0, 1e15), updated: num(p.updated, base.updated, 0, 1e15), tracks: [],
   }
+  const post = Object.entries(obj(p.post)).filter(([k, v]) => (k === 'lang' ? v === 'en' || v === 'pt' : ['title', 'description', 'chapters', 'tags'].includes(k) && typeof v === 'string')).map(([k, v]) => [k, (v as string).slice(0, 10000)])
+  if (post.length) out.post = Object.fromEntries(post)
   const seen = new Set<string>()
   const id = (v: unknown, pre: string) => { const s = typeof v === 'string' && /^[\w-]{1,40}$/.test(v) && !seen.has(v) ? v : uid(pre); seen.add(s); return s }
   for (const rt of p.tracks.map(obj)) {

@@ -8,6 +8,7 @@ import type { Project } from '../model/types'
 import { closeProject, edit, endMerge, openProject, redo, select, setCoverMaker, undo, useEditor, usePlayback, type Pane } from '../store/editor'
 import { getAsset, loadLibrary, packProject, useLibrary } from '../store/library'
 import { ExportDialog } from './ExportDialog'
+import { Publish } from './Publish'
 import { Inspector } from './Inspector'
 import { Library, addAsset, importFiles } from './Library'
 import { Stage } from './Stage'
@@ -38,7 +39,7 @@ function keys(e: KeyboardEvent) {
 const pasted = (e: ClipboardEvent) => { if (!useEditor.getState().project || typing(e)) return; const f = [...(e.clipboardData?.files ?? [])]; e.preventDefault(); if (f.length) void importFiles(f, {}); else paste() }
 
 export function Editor({ id }: { id: string }) {
-  const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'busy'>('loading'), p = useEditor(s => s.project), stolen = useEditor(s => s.stolen), [out, setOut] = useState(false), [drop, setDrop] = useState(false), pane = useEditor(s => s.pane), picked = useEditor(s => s.selection.length > 0), phone = usePhone(), typingBox = useKeyboard(), [low, setLow] = useState(() => ({ stage: 40, sheet: innerHeight < 700 ? 46 : 54 })), [tall, setTall] = useState(() => Number(localStorage.getItem('starvault-timeline')) || 250), ready = useLibrary(s => s.ready)
+  const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'busy'>('loading'), p = useEditor(s => s.project), stolen = useEditor(s => s.stolen), [out, setOut] = useState(false), [post, setPost] = useState(false), [drop, setDrop] = useState(false), pane = useEditor(s => s.pane), picked = useEditor(s => s.selection.length > 0), phone = usePhone(), typingBox = useKeyboard(), [low, setLow] = useState(() => ({ stage: 40, sheet: innerHeight < 700 ? 46 : 54 })), [tall, setTall] = useState(() => Number(localStorage.getItem('starvault-timeline')) || 250), ready = useLibrary(s => s.ready)
   const open = (steal: boolean) => { setState('loading'); openProject(id, steal).then(setState).catch(e => { oops(e); setState('missing') }) }
   useEffect(() => {
     let live = true
@@ -62,7 +63,7 @@ export function Editor({ id }: { id: string }) {
   return <div className={`editor ${image ? 'is-image' : ''} pane-${pane} ${typingBox ? 'typing' : ''}`} style={{ ['--tl' as string]: `${tall}px`, ['--low' as string]: `${low[part]}%`, ...(typingBox && { top: typingBox.top, height: typingBox.height }) }}
     onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrop(true) } else if (e.dataTransfer.types.includes('text/x-starvault')) e.preventDefault() }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(false) }}
     onDrop={e => { setDrop(false); const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (a) { e.preventDefault(); const r = document.querySelector('.screen')?.getBoundingClientRect(), t = usePlayback.getState().t; if (r && (e.target as HTMLElement).closest('.stage')) addAsset(a, a.type === 'image' && a.alpha ? { start: t, x: ((e.clientX - r.left) / r.width) * p.width, y: ((e.clientY - r.top) / r.height) * p.height } : { start: t }) } else if (e.dataTransfer.files.length) { e.preventDefault(); void importFiles([...e.dataTransfer.files], {}) } }}>
-    <TopBar p={p} onExport={() => setOut(true)} />
+    <TopBar p={p} onExport={() => setOut(true)} onPublish={() => setPost(true)} />
     <Library /><Stage /><Inspector />
     {image ? null : <div className="tl-wrap"><i className="tl-grip" onPointerDown={resize} /><Timeline /></div>}
     {image && <Layers p={p} />}
@@ -70,12 +71,13 @@ export function Editor({ id }: { id: string }) {
       <nav className="panes" aria-label={tr('Editor panels', 'Painéis do editor')}>{([['library', tr('Add', 'Adicionar'), 'plus'], ['stage', image ? tr('Layers', 'Camadas') : tr('Timeline', 'Linha do tempo'), image ? 'layers' : 'film'], ['inspector', tr('Adjust', 'Ajustar'), 'sliders']] as const).map(([k, l, i]) => <button type="button" key={k} aria-pressed={pane === k} onClick={() => show(k)}><span className="pane-icon"><Icon name={i} />{k === 'inspector' && picked && <i className="dot" />}</span>{l}</button>)}</nav></>}
     {drop && <div className="drop"><strong>{tr('Drop to import', 'Solte para importar')}</strong></div>}
     {out && <ExportDialog onClose={() => setOut(false)} />}
+    {post && <Publish onClose={() => setPost(false)} />}
   </div>
 }
 
 const Notice = ({ title, text, action, run }: { title: string; text: string; action?: string; run?: () => void }) => <div className="notice"><h1>{title}</h1><p>{text}</p><div className="row"><a className="btn" href="#/">{tr('Back to projects', 'Voltar aos projetos')}</a>{action && <button type="button" className="btn primary" onClick={run}>{action}</button>}</div></div>
 
-function TopBar({ p, onExport }: { p: Project; onExport: () => void }) {
+function TopBar({ p, onExport, onPublish }: { p: Project; onExport: () => void; onPublish: () => void }) {
   const save = useEditor(s => s.save), past = useEditor(s => s.past.length), future = useEditor(s => s.future.length), link = useLink(), [name, setName] = useState<string | null>(null)
   const put = () => { if (name?.trim() && name !== p.name) { endMerge(); edit(d => { d.name = name.trim().slice(0, 120) }); endMerge() } setName(null) }
   return <header className="topbar">
@@ -85,7 +87,7 @@ function TopBar({ p, onExport }: { p: Project; onExport: () => void }) {
     <span className="spacer" />
     {link.state === 'on' && <a href="#/agents" className={`agent-chip ${link.busy ? 'busy' : ''}`}><Icon name="agent" size={16} />{link.busy ? link.busy.replace(/_/g, ' ') : tr('Agent connected', 'Agente conectado')}</a>}
     <IconButton icon="undo" label={tr('Undo (Ctrl+Z)', 'Desfazer (Ctrl+Z)')} disabled={!past} onClick={undo} /><IconButton icon="redo" label={tr('Redo (Ctrl+Y)', 'Refazer (Ctrl+Y)')} disabled={!future} onClick={redo} />
-    <Menu label={tr('Project options', 'Opções do projeto')} items={[{ label: tr('Save as file', 'Salvar como arquivo'), run: () => { packProject(p).then(b => download(b, fileName(p, 'starvault'))).catch(oops) } }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
+    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { packProject(p).then(b => download(b, fileName(p, 'starvault'))).catch(oops) } }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
     <button type="button" className="btn primary" onClick={onExport}>{tr('Export', 'Exportar')}</button>
   </header>
 }

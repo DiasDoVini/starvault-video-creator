@@ -6,6 +6,7 @@ import { projectDuration } from '../model/ops'
 import type { Project } from '../model/types'
 import { useEditor } from '../store/editor'
 import { Check, Dialog, Icon, Pick, Range, oops } from './bits'
+import { Publish, ThumbPreview } from './Publish'
 import { useTouch } from './screen'
 
 const mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`)
@@ -39,11 +40,14 @@ function VideoExport({ p, onClose }: { p: Project; onClose: () => void }) {
     } catch (e) { if (!ac.signal.aborted) oops(e) }
     rest(); setRun(null)
   }
+  const [post, setPost] = useState(false)
+  if (file && post) return <Publish bytes={file.blob.size} onClose={() => setPost(false)} />
   const title = file ? tr('Your video is ready', 'Seu vídeo está pronto') : tr('Export video', 'Exportar vídeo')
   if (file) return <Dialog title={title} onClose={onClose}>
     <video className="result" src={file.url} controls playsInline />
     {file.silent && <p className="banner bad">{tr('This video has no sound: the browser cannot encode audio. Update the system or export on a computer with Chrome or Edge.', 'Este vídeo está sem som: o navegador não consegue gerar áudio. Atualize o sistema ou exporte em um computador com Chrome ou Edge.')}</p>}
     <p className="hint">{w} × {h}, {fps} fps, {file.ext.toUpperCase()}, {mb(file.blob.size)}. {tr(`Took ${clock(file.took)}.`, `Levou ${clock(file.took)}.`)}</p>
+    <button type="button" className="btn" onClick={() => setPost(true)}><Icon name="doc" size={17} />{tr('Title, description and checks', 'Título, descrição e conferência')}</button>
     <footer><button type="button" className="btn" onClick={() => setFile(null)}>{tr('Change settings', 'Mudar ajustes')}</button><Save blob={file.blob} name={fileName(p, file.ext)} label={tr('Download video', 'Baixar vídeo')} /></footer>
   </Dialog>
   if (run) return <Dialog title={title} onClose={onClose}>
@@ -73,12 +77,14 @@ function ImageExport({ p, onClose }: { p: Project; onClose: () => void }) {
     return () => { live = false; clearTimeout(timer) }
   }, [p, type, k, quality, alpha])
   useEffect(() => () => { if (out) URL.revokeObjectURL(out.url) }, [out])
-  return <Dialog title={tr('Export image', 'Exportar imagem')} onClose={onClose}>
+  const cover = Math.abs(p.width / p.height - 16 / 9) < 0.01
+  return <Dialog title={tr('Export image', 'Exportar imagem')} wide={cover} onClose={onClose}>
     {out && <img className={`result ${alpha ? 'checker' : ''}`} src={out.url} alt={p.name} />}
     <div className="pair"><Pick label={tr('File type', 'Tipo de arquivo')} value={type} options={[['image/png', 'PNG'], ['image/jpeg', 'JPG'], ['image/webp', 'WebP']]} onChange={setType} /><Pick label={tr('Size', 'Tamanho')} value={k} options={['0.5', '1', '2'].filter(s => p.width * +s <= 7680 && p.height * +s <= 7680).map(s => [s, `${Math.round(p.width * +s)} × ${Math.round(p.height * +s)}`] as const)} onChange={setK} /></div>
     {type !== 'image/png' && <Range label={tr('Quality', 'Qualidade')} min={0.4} max={1} value={quality} onChange={setQuality} />}
     {type !== 'image/jpeg' && <Check label={tr('Transparent background', 'Fundo transparente')} value={clear} onChange={setClear} />}
-    <p className="hint">{out ? `${mb(out.blob.size)}.` : tr('Preparing the image.', 'Preparando a imagem.')}{out && out.blob.size > 2e6 && Math.abs(p.width / p.height - 16 / 9) < 0.01 && ` ${tr('YouTube may refuse thumbnails over 2 MB. JPG makes a smaller file.', 'O YouTube pode recusar thumbnails acima de 2 MB. Em JPG o arquivo fica menor.')}`}</p>
+    <p className="hint">{out ? `${mb(out.blob.size)}.` : tr('Preparing the image.', 'Preparando a imagem.')}{out && out.blob.size > 2e6 && cover && ` ${tr('YouTube may refuse thumbnails over 2 MB. JPG makes a smaller file.', 'O YouTube pode recusar thumbnails acima de 2 MB. Em JPG o arquivo fica menor.')}`}</p>
+    {out && cover && <ThumbPreview p={p} url={out.url} />}
     <footer>{out ? <Save blob={out.blob} name={fileName(p, ext)} label={tr('Download image', 'Baixar imagem')} /> : <button type="button" className="btn primary" disabled>{tr('Download image', 'Baixar imagem')}</button>}</footer>
   </Dialog>
 }

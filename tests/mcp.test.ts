@@ -23,7 +23,7 @@ const tool = async (name: string, args = {}) => { const r = await client.callToo
 type Msg = { id: number; method: string; params: Record<string, any> }
 const serve = (ws: WebSocket, fn: (m: Msg) => Promise<unknown>) => ws.on('message', async raw => { const m = JSON.parse(String(raw)) as Msg; try { ws.send(JSON.stringify({ id: m.id, result: await fn(m) })) } catch (e) { ws.send(JSON.stringify({ id: m.id, error: (e as Error).message })) } })
 
-it('lists every tool with a description', async () => { const { tools } = await client.listTools(); expect(tools.length).toBe(32); expect(tools.every(t => t.description)).toBe(true) })
+it('lists every tool with a description', async () => { const { tools } = await client.listTools(); expect(tools.length).toBe(33); expect(tools.every(t => t.description)).toBe(true) })
 it('explains what to do when nothing is connected', async () => { const r = await tool('get_project'); expect(r.error).toBe(true); expect(r.text).toContain('open_editor') })
 it('refuses other sites, wrong tokens and rebound hosts', async () => {
   await expect(dial(token, 'https://evil.example')).rejects.toThrow(/403/)
