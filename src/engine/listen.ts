@@ -37,6 +37,15 @@ function ask<T>(q: object, tell?: (p: number) => void): Promise<T> {
   return new Promise((ok, fail) => { const id = ++serial; waits.set(id, { ok, fail, tell }); worker!.postMessage({ id, ...q }) })
 }
 const jobs = new Map<string, Promise<Heard>>(); let line: Promise<unknown> = Promise.resolve()
+const bytes = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+/** The kit's own sounds were heard once by scripts/hear-kit.mjs, so nobody downloads a whole video just to see its waveform. */
+async function readyMade(ref: string): Promise<Heard | undefined> {
+  if (!ref.startsWith('kit:')) return
+  try {
+    const h = await fetch(`${import.meta.env.BASE_URL}kit/heard/${ref.slice(4)}.json`).then(r => (r.ok ? r.json() : undefined))
+    if (h?.v === LISTEN_VERSION) return { ...h, wave: bytes(h.wave), hits: bytes(h.hits), low: bytes(h.low) }
+  } catch { /* missing or offline: it is heard here */ }
+}
 /** Listens to a sound, once. Files wait in line, so a long track never fills the memory together with others. */
 export function listen(ref: string): Promise<Heard> {
   const had = heardOf(ref); if (had) return Promise.resolve(had)
@@ -48,6 +57,7 @@ export function listen(ref: string): Promise<Heard> {
   job = (async () => {
     const row = await store<Row | undefined>('readonly', s => s.get(ref)).catch(() => undefined)
     if (row?.heard?.v === LISTEN_VERSION && row.was === a.duration) return row.heard
+    const made = await readyMade(ref); if (made) return made
     const turn = line.then(async () => { const heard = await ask<Heard>({ file: await assetBlob(ref) }, p => put(ref, { p })); void store('readwrite', s => s.put({ ref, was: a.duration, heard } satisfies Row)).catch(() => {}); return heard })
     line = turn.catch(() => {})
     return turn
@@ -56,9 +66,8 @@ export function listen(ref: string): Promise<Heard> {
   job.then(h => put(ref, h), e => put(ref, { error: e instanceof Error ? e.message : String(e) })).finally(() => jobs.delete(ref))
   return job
 }
-const saving = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
-/** Listens when nobody did yet. A file that failed is not tried again by itself, and kit videos wait when the person asked the browser to save data. */
-export const want = (ref?: string) => { if (ref && !(saving() && ref.startsWith('kit:') && getAsset(ref)?.type === 'video') && !useHeard.getState().by[ref]) void listen(ref).catch(() => {}) }
+/** Listens when nobody did yet. A file that failed is not tried again by itself. */
+export const want = (ref?: string) => { if (ref && !useHeard.getState().by[ref]) void listen(ref).catch(() => {}) }
 /** Puts a tempo given by hand on the music. */
 export const fit = (h: Heard, bpm: number, first: number | undefined, reach: number) => ask<{ bpm: number; at: number }>({ hits: h.hits, low: h.low, bpm, first, reach })
 
