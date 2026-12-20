@@ -112,6 +112,15 @@ export async function importMedia(file: Blob, name: string, keepId?: string): Pr
   useLibrary.setState(s => ({ user: [a, ...s.user.filter(x => x.id !== id)] }))
   return a
 }
+/** Puts back media from a backup, with the details they already had. What is here stays as it is. Returns how many were new. */
+export async function adoptMedia(rows: MediaRow[]): Promise<number> {
+  const fresh = new Set<string>()
+  for (const r of rows) if (!userById.has(r.id) && !fresh.has(r.id)) { await db.saveMedia(r); fresh.add(r.id) }
+  // read back, so nothing depends on the backup file staying where it was
+  const added = fresh.size ? (await db.media()).filter(r => fresh.has(r.id)).map(register) : []
+  useLibrary.setState(s => ({ user: [...added, ...s.user] }))
+  return added.length
+}
 export async function deleteMedia(id: string) {
   await db.deleteMedia(id)
   userById.delete(id); blobs.delete(id)
@@ -134,9 +143,10 @@ export function searchAssets(list: Asset[], q: { query?: string; type?: string; 
 
 /* ---------- project files: one file with the project and the media it uses ---------- */
 const MAGIC = 'SVPROJ1\n'
-export async function packProject(p: Project): Promise<Blob> {
+/** The file only points to the media, which stay on disk until it is written. `mark` goes first, so the start of the file says what it is. */
+export async function packProject(p: Project, mark: object = {}): Promise<Blob> {
   const media = usedMedia(p).flatMap(id => { const a = userById.get(id), b = blobs.get(id); return a && b ? [{ id, name: a.name, type: b.type, size: b.size, blob: b }] : [] })
-  const head = new TextEncoder().encode(JSON.stringify({ project: p, media: media.map(({ blob: _, ...m }) => m) }))
+  const head = new TextEncoder().encode(JSON.stringify({ ...mark, project: p, media: media.map(({ blob: _, ...m }) => m) }))
   const len = new DataView(new ArrayBuffer(4)); len.setUint32(0, head.length)
   return new Blob([MAGIC, len.buffer, head, ...media.map(m => m.blob)], { type: 'application/octet-stream' })
 }

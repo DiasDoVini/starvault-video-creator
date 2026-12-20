@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLink } from '../agent/link'
-import { download, fileName } from '../engine/export'
 import { nameOf, setLang, tr, useLang } from '../i18n'
 import { projectDuration, uid, fmtTime } from '../model/ops'
 import { TEMPLATES, type Template } from '../model/templates'
 import { FORMATS, type Format, type Project } from '../model/types'
 import { db, type ProjectRow } from '../store/db'
+import { restore, saveCopy } from '../store/backup'
 import { isLogo } from '../store/brand'
-import { addProject, closeProject, createProject, openProject } from '../store/editor'
-import { KIT, deleteMedia, loadLibrary, packProject, unpackProject, usedMedia, useLibrary } from '../store/library'
+import { closeProject, createProject, openProject } from '../store/editor'
+import { KIT, deleteMedia, loadLibrary, usedMedia, useLibrary } from '../store/library'
+import { letGo } from '../store/offline'
+import { OfflineDialog, Safety } from './Backup'
 import { BrandDialog } from './Brand'
 import { TemplateThumb, addTemplate } from './Library'
 import { CopyDialog } from './Variants'
@@ -47,20 +49,18 @@ export function Header({ here }: { here: 'home' | 'agents' }) {
 }
 
 export function Home({ at }: { at?: string }) {
-  const [rows, setRows] = useState<ProjectRow[] | null>(null), [custom, setCustom] = useState(false), [pickFor, setPickFor] = useState<Template | null>(null), [gone, setGone] = useState<Project | null>(null), [space, setSpace] = useState(''), [brand, setBrand] = useState(false)
+  const [rows, setRows] = useState<ProjectRow[] | null>(null), [custom, setCustom] = useState(false), [pickFor, setPickFor] = useState<Template | null>(null), [gone, setGone] = useState<Project | null>(null), [brand, setBrand] = useState(false)
   const file = useRef<HTMLInputElement>(null), kitError = useLibrary(s => s.error)
   const refresh = useCallback(async () => {
     try { setRows((await db.projects()).sort((a, b) => b.project.updated - a.project.updated)) } catch (e) { setRows([]); oops(e) }
-    const s = await navigator.storage?.estimate?.().catch(() => null)
-    if (s?.usage) setSpace(`${(s.usage / 1e6).toFixed(s.usage < 1e7 ? 1 : 0)} MB`)
   }, [])
   useEffect(() => { document.title = 'Starvault Video Creator'; void closeProject().then(refresh) }, [refresh])
   const loaded = !!rows
   useEffect(() => { if (!loaded) return; if (at === 'creators') document.getElementById('creators')?.scrollIntoView(); else scrollTo(0, 0) }, [at, loaded])
 
-  const openFile = async (f?: File) => { if (!f) return; try { await loadLibrary(); const p = await addProject(await unpackProject(f)); toast(tr('Project added', 'Projeto adicionado')); go(`#/edit/${p.id}`) } catch (e) { oops(new Error(tr('That file is not a Starvault project: ', 'Este arquivo não é um projeto Starvault: ') + (e as Error).message)) } }
+  const openFile = async (f?: File) => { if (!f) return; try { const r = await restore([f]), p = r.added[0]; if (r.failed.length) throw new Error(r.failed[0]); toast(p ? tr('Project added', 'Projeto adicionado') : tr('It is already here', 'Ele já está aqui')); if (r.added.length === 1) go(`#/edit/${p.id}`); else await refresh() } catch (e) { oops(new Error(tr('That file is not a Starvault project: ', 'Este arquivo não é um projeto Starvault: ') + (e as Error).message)) } }
   const remove = async (p: Project) => {
-    await db.deleteProject(p.id); setGone(null)
+    await db.deleteProject(p.id); setGone(null); void letGo(p.id).catch(() => {})
     const still = new Set((await db.projects()).flatMap(r => usedMedia(r.project)))
     for (const id of usedMedia(p)) if (!still.has(id) && !isLogo(id)) await deleteMedia(id)
     await refresh()
@@ -82,12 +82,14 @@ export function Home({ at }: { at?: string }) {
       <section className="block"><div className="block-head"><h2>{tr('Your projects', 'Seus projetos')}</h2><button type="button" className="btn" onClick={() => file.current?.click()}><Icon name="upload" size={17} />{tr('Open a project file', 'Abrir arquivo de projeto')}</button><input ref={file} type="file" hidden accept=".starvault,application/json,application/octet-stream" onChange={e => { void openFile(e.target.files?.[0]); e.target.value = '' }} /></div>
         {rows && !rows.length && <p className="empty">{tr('No projects yet. Pick a size above, or start from one of the scenes below.', 'Nenhum projeto ainda. Escolha um tamanho acima ou comece por uma das cenas abaixo.')}</p>}
         <ul className="projects">{rows?.map(r => <ProjectCard key={r.id} row={r} onChange={refresh} onDelete={() => setGone(r.project)} />)}</ul>
-        <p className="hint">{tr('Projects and files you import stay in this browser and are not uploaded. Clearing the browser data erases them, so save a project file of anything important.', 'Projetos e arquivos importados ficam neste navegador e não são enviados a lugar nenhum. Limpar os dados do navegador apaga tudo, então salve um arquivo do que for importante.')}{space && ` ${tr('In use now', 'Em uso agora')}: ${space}.`}</p>
+        {!!rows?.length && <p className="hint">{tr('Projects stay in this browser and are not uploaded. ', 'Os projetos ficam neste navegador e não são enviados a lugar nenhum. ')}<button type="button" className="link" onClick={() => document.getElementById('safety')?.scrollIntoView({ behavior: 'smooth' })}>{tr('How to keep a copy', 'Como guardar uma cópia')}</button></p>}
       </section>
 
       <section className="block"><div className="block-head"><h2>{tr('Start from a scene', 'Comece por uma cena')}</h2><button type="button" className="btn" onClick={() => setBrand(true)}><Icon name="badge" size={17} />{tr('Channel brand', 'Marca do canal')}</button></div>
         <ul className="scene-grid">{TEMPLATES.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => setPickFor(t)}><TemplateThumb id={t.id} /><strong>{nameOf(t)}</strong><small>{tr(t.about, t.aboutPt)}</small></button></li>)}</ul>
       </section>
+
+      <Safety rows={rows} onChange={refresh} />
 
       <section className="block creators" id="creators"><div className="block-head"><h2>{tr('For STARVAULT creators', 'Para criadores de STARVAULT')}</h2></div>
         <p>{tr('The game has a Creator Program for YouTube, TikTok and Twitch, open to channels of any size. Members talk to the developers and can get perks, bounties and paid work.', 'O jogo tem um programa de criadores para YouTube, TikTok e Twitch, aberto a canais de qualquer tamanho. Quem participa fala com os desenvolvedores e pode receber vantagens, recompensas e trabalhos pagos.')}</p>
@@ -106,7 +108,7 @@ export function Home({ at }: { at?: string }) {
 }
 
 function ProjectCard({ row, onChange, onDelete }: { row: ProjectRow; onChange: () => void; onDelete: () => void }) {
-  const p = row.project, [url, setUrl] = useState(''), [naming, setNaming] = useState(false), [copies, setCopies] = useState<'' | 'sizes' | 'language'>('')
+  const p = row.project, [url, setUrl] = useState(''), [naming, setNaming] = useState(false), [copies, setCopies] = useState<'' | 'sizes' | 'language'>(''), [offline, setOffline] = useState(false)
   useEffect(() => { if (!row.cover) return; const u = URL.createObjectURL(row.cover); setUrl(u); return () => URL.revokeObjectURL(u) }, [row.cover])
   const rename = async (name: string) => { setNaming(false); if (name.trim() && name !== p.name) { await db.saveProject({ ...row, project: { ...p, name: name.trim().slice(0, 120) } }); onChange() } }
   return <li className="project">
@@ -117,9 +119,11 @@ function ProjectCard({ row, onChange, onDelete }: { row: ProjectRow; onChange: (
         { label: tr('Duplicate', 'Duplicar'), run: () => { const id = uid('p'); db.saveProject({ id, cover: row.cover, project: { ...p, id, name: tr(`${p.name} (copy)`, `${p.name} (cópia)`), updated: Date.now() } }).then(onChange).catch(oops) } },
         { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') },
         { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') },
-        { label: tr('Save as file', 'Salvar como arquivo'), run: () => { loadLibrary().then(() => packProject(p)).then(b => download(b, fileName(p, 'starvault'))).catch(oops) } },
+        { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } },
+        { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) },
         { label: tr('Delete', 'Excluir'), bad: true, run: onDelete },
       ]} /></div>
+    {offline && <OfflineDialog project={p} onClose={() => setOffline(false)} />}
     {copies && <CopyDialog kind={copies} project={p} onMade={onChange} onClose={() => setCopies('')} />}
   </li>
 }

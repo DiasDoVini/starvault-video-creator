@@ -4,6 +4,7 @@ import { tr, useLang } from './i18n'
 import { Agents } from './ui/Agents'
 import { Editor } from './ui/Editor'
 import { Home } from './ui/Home'
+import { Notes } from './ui/Backup'
 import { Dialog, Toasts } from './ui/bits'
 
 const route = () => location.hash.replace(/^#\/?/, '').split('?')[0].split('/')
@@ -17,6 +18,6 @@ export function App() {
       <p className="hint">{tr('Allow it only if you just asked an agent to open this editor. Your browser may also ask for permission to reach this device.', 'Permita só se você acabou de pedir a um agente para abrir este editor. O navegador também pode pedir permissão para acessar este dispositivo.')}</p>
       <footer><button type="button" className="btn" onClick={() => useLink.setState({ pending: null })}>{tr('Not now', 'Agora não')}</button><button type="button" className="btn primary" onClick={() => connect(pending)}>{tr('Allow', 'Permitir')}</button></footer>
     </Dialog>}
-    <Toasts />
+    <Toasts /><Notes />
   </div>
 }

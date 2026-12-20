@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useLink } from '../agent/link'
-import { download, fileName, renderStill } from '../engine/export'
+import { renderStill } from '../engine/export'
 import { player } from '../engine/player'
 import { tr } from '../i18n'
 import { clipEnd, projectDuration } from '../model/ops'
 import type { Project } from '../model/types'
 import { closeProject, edit, endMerge, openProject, redo, select, setCoverMaker, undo, useEditor, usePlayback, type Pane } from '../store/editor'
-import { getAsset, loadLibrary, packProject, useLibrary } from '../store/library'
+import { getAsset, loadLibrary, useLibrary } from '../store/library'
+import { saveCopy } from '../store/backup'
+import { OfflineDialog } from './Backup'
 import { BrandDialog } from './Brand'
 import { ExportDialog } from './ExportDialog'
 import { Publish } from './Publish'
@@ -82,7 +84,7 @@ export function Editor({ id }: { id: string }) {
 const Notice = ({ title, text, action, run }: { title: string; text: string; action?: string; run?: () => void }) => <div className="notice"><h1>{title}</h1><p>{text}</p><div className="row"><a className="btn" href="#/">{tr('Back to projects', 'Voltar aos projetos')}</a>{action && <button type="button" className="btn primary" onClick={run}>{action}</button>}</div></div>
 
 function TopBar({ p, onExport, onPublish }: { p: Project; onExport: () => void; onPublish: () => void }) {
-  const save = useEditor(s => s.save), past = useEditor(s => s.past.length), future = useEditor(s => s.future.length), link = useLink(), [name, setName] = useState<string | null>(null), [copies, setCopies] = useState<'' | 'sizes' | 'language'>(''), [brand, setBrand] = useState(false)
+  const save = useEditor(s => s.save), past = useEditor(s => s.past.length), future = useEditor(s => s.future.length), link = useLink(), [name, setName] = useState<string | null>(null), [copies, setCopies] = useState<'' | 'sizes' | 'language'>(''), [brand, setBrand] = useState(false), [offline, setOffline] = useState(false)
   const put = () => { if (name?.trim() && name !== p.name) { endMerge(); edit(d => { d.name = name.trim().slice(0, 120) }); endMerge() } setName(null) }
   return <header className="topbar">
     <a className="icon-btn" href="#/" aria-label={tr('Back to projects', 'Voltar aos projetos')} title={tr('Back to projects', 'Voltar aos projetos')}><Icon name="back" /></a>
@@ -91,9 +93,10 @@ function TopBar({ p, onExport, onPublish }: { p: Project; onExport: () => void; 
     <span className="spacer" />
     {link.state === 'on' && <a href="#/agents" className={`agent-chip ${link.busy ? 'busy' : ''}`}><Icon name="agent" size={16} />{link.busy ? link.busy.replace(/_/g, ' ') : tr('Agent connected', 'Agente conectado')}</a>}
     <IconButton icon="undo" label={tr('Undo (Ctrl+Z)', 'Desfazer (Ctrl+Z)')} disabled={!past} onClick={undo} /><IconButton icon="redo" label={tr('Redo (Ctrl+Y)', 'Refazer (Ctrl+Y)')} disabled={!future} onClick={redo} />
-    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { packProject(p).then(b => download(b, fileName(p, 'starvault'))).catch(oops) } }, { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') }, { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') }, { label: tr('Channel brand', 'Marca do canal'), run: () => setBrand(true) }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
+    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } }, { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) }, { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') }, { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') }, { label: tr('Channel brand', 'Marca do canal'), run: () => setBrand(true) }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
     <button type="button" className="btn primary" onClick={onExport}>{tr('Export', 'Exportar')}</button>
     {copies && <CopyDialog kind={copies} project={p} onClose={() => setCopies('')} />}
+    {offline && <OfflineDialog project={p} onClose={() => setOffline(false)} />}
     {brand && <BrandDialog onClose={() => setBrand(false)} />}
   </header>
 }
