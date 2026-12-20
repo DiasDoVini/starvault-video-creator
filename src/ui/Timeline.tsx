@@ -10,6 +10,8 @@ import { drag, duplicate, pickClip, remove, split, srcDur, touch } from './act'
 import { Dialog, Icon, IconButton, Menu } from './bits'
 import { Peaks } from './Library'
 import { usePhone, useTouch } from './screen'
+import { mates } from './arrange'
+import { isMulti, useView } from './view'
 
 let serial = 0
 /** Top layer first, sound below. */
@@ -17,7 +19,7 @@ export const rows = (p: Project) => [...p.tracks.filter(t => t.kind === 'visual'
 const setZoom = (z: number) => useEditor.setState({ zoom: clamp(z, 3, 400) })
 
 export function Timeline() {
-  const p = useEditor(s => s.project)!, { zoom, snap, selection } = useEditor(), box = useRef<HTMLDivElement>(null), [view, setView] = useState({ left: 0, width: 800 }), [mark, setMark] = useState<number | null>(null), [carry, setCarry] = useState(false), [layer, setLayer] = useState<string | null>(null)
+  const p = useEditor(s => s.project)!, { zoom, snap, selection } = useEditor(), box = useRef<HTMLDivElement>(null), [view, setView] = useState({ left: 0, width: 800 }), [mark, setMark] = useState<number | null>(null), [carry, setCarry] = useState(false), [layer, setLayer] = useState<string | null>(null), [rope, setRope] = useState<{ l: number; t: number; r: number; b: number } | null>(null), several = useView(s => s.multi)
   const phone = usePhone(), byFinger = useTouch(), slim = phone || byFinger, HEAD = slim ? 46 : 128, head = useRef(HEAD); head.current = HEAD
   const dur = projectDuration(p), width = Math.max(view.width - HEAD, (dur + 4) * zoom + 160)
   useEffect(() => { const el = box.current!, ro = new ResizeObserver(() => setView({ left: el.scrollLeft, width: el.clientWidth })); ro.observe(el); return () => ro.disconnect() }, [])
@@ -58,14 +60,15 @@ export function Timeline() {
   const trackAt = (y: number) => { for (const el of box.current!.querySelectorAll<HTMLElement>('[data-track]')) { const r = el.getBoundingClientRect(); if (y >= r.top && y < r.bottom) return el.dataset.track! } return y < box.current!.querySelector('[data-track]')!.getBoundingClientRect().top ? 'top' : 'bottom' }
 
   const grab = (e: React.PointerEvent, c: Clip, locked: boolean) => {
-    const add = e.shiftKey || e.ctrlKey || e.metaKey, had = selection.includes(c.id)
+    const multi = isMulti(), add = multi || e.shiftKey || e.ctrlKey || e.metaKey, had = selection.includes(c.id)
     if (e.button !== 0) return
     if (e.pointerType !== 'mouse' && !held.current) {
       e.stopPropagation()
-      touch(e, () => { pickClip(p, c.id, false); if (had && selection.length > 1) select([c.id]) }, locked ? undefined : () => { held.current = true; grab(e, c, locked) })
+      touch(e, () => { pickClip(p, c.id, multi); if (had && !multi && selection.length > 1) select([c.id]) }, locked ? undefined : () => { held.current = true; grab(e, c, locked) })
       return
     }
-    pickClip(p, c.id, add)
+    // selecting several: what is already picked stays until the pointer comes up, so all of it can be dragged
+    if (!(multi && had && !locked)) pickClip(p, c.id, add)
     if (locked) { e.stopPropagation(); return }
     const ids = useEditor.getState().selection, base = useEditor.getState().project!, key = `clip${++serial}`
     const many = ids.map(id => findClip(base, id)!).filter(Boolean)
@@ -82,7 +85,7 @@ export function Timeline() {
         if (!to || to.kind !== kind || to.locked) to = findClip(d, c.id)!.track
         dropClip(d, c.id, to.id, c.start + dt, timeAt(ev.clientX))
       }, key, base)
-    }, moved => { held.current = false; setMark(null); setCarry(false); endMerge(); if (!moved && had && !add && selection.length > 1) select([c.id]) })
+    }, moved => { const byMouse = !held.current; held.current = false; if (!moved && multi && had && byMouse) pickClip(p, c.id, true); setMark(null); setCarry(false); endMerge(); if (!moved && had && !add && selection.length > 1) select([c.id]) })
   }
   const trim = (e: React.PointerEvent, c: Clip, edge: 'start' | 'end') => {
     const base = useEditor.getState().project!, key = `trim${++serial}`, from = edge === 'start' ? c.start : clipEnd(c), src = srcDur(c)
@@ -90,6 +93,16 @@ export function Timeline() {
     drag(e, (dx, _dy, ev) => { let t = onFrame(from + dx / zoom); t += pull(base, [c.id], [t], ev.altKey); edit(d => trimClip(d, c.id, edge, t, src), key, base) }, () => { setMark(null); endMerge() })
   }
   const scrub = (e: React.PointerEvent) => { const was = usePlayback.getState().playing; if (was) player.pause(); player.jump(onFrame(timeAt(e.clientX))); drag(e, (_x, _y, ev) => { const t = onFrame(timeAt(ev.clientX)); player.jump(t) }) }
+  /** A box drawn over the lanes picks every clip it touches. `add` keeps what was picked before. */
+  const lasso = (e: React.PointerEvent, add: boolean) => {
+    const keep = add ? useEditor.getState().selection : [], body = box.current!.querySelector('.tl-body')!, at = (ev: { clientX: number; clientY: number }) => { const r = body.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top] }, [x0, y0] = at(e)
+    if (!add) select([])
+    drag(e, (_x, _y, ev) => {
+      const [x, y] = at(ev), b = { l: Math.max(HEAD, Math.min(x0, x)), t: Math.min(y0, y), r: Math.max(HEAD, x0, x), b: Math.max(y0, y) }, top = body.getBoundingClientRect().top, ids = new Set(keep)
+      for (const el of body.querySelectorAll<HTMLElement>('[data-track]')) { const r = el.getBoundingClientRect(), t = p.tracks.find(q => q.id === el.dataset.track); if (!t || t.locked || r.bottom - top < b.t || r.top - top > b.b) continue; for (const c of t.clips) if (HEAD + c.start * zoom < b.r && HEAD + clipEnd(c) * zoom > b.l) mates(p, c.id).forEach(i => ids.add(i)) }
+      setRope(b); select([...ids])
+    }, () => setRope(null))
+  }
   const flag = (t: Track, k: 'muted' | 'hidden' | 'locked') => { endMerge(); edit(d => { const x = d.tracks.find(y => y.id === t.id)!; x[k] = !x[k] }); endMerge() }
   const list = rows(p), hasClip = selection.length > 0
 
@@ -104,7 +117,7 @@ export function Timeline() {
     <div className={`tl-scroll ${carry ? 'carry' : ''}`} ref={box} onScroll={e => setView({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth })}
       onDragOver={e => { if (e.dataTransfer.types.includes('text/x-starvault')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
       onDrop={e => { const a = getAsset(e.dataTransfer.getData('text/x-starvault')); if (!a) return; e.preventDefault(); e.stopPropagation(); const on = trackAt(e.clientY), t = p.tracks.find(x => x.id === on && !x.locked && x.kind === (a.type === 'audio' ? 'audio' : 'visual')); addAsset(a, { start: onFrame(timeAt(e.clientX)), track: t?.id }) }}>
-      <div className="tl-body" style={{ width: width + HEAD }}>
+      <div className="tl-body" style={{ width: width + HEAD }} onPointerDown={e => { if (e.target === e.currentTarget && e.pointerType === 'mouse' && e.button === 0) lasso(e, several || e.shiftKey || e.ctrlKey || e.metaKey) }}>
         <div className="tl-ruler" onPointerDown={scrub}><i className="corner-cell" /><Ruler head={HEAD} zoom={zoom} from={view.left / zoom} to={(view.left + view.width) / zoom} /><Playhead head={HEAD} zoom={zoom} gem /></div>
         {list.map(t => <div key={t.id} className={`lane ${t.kind} ${t.hidden || (t.kind === 'audio' && t.muted) ? 'off' : ''} ${t.locked ? 'locked' : ''}`} data-track={t.id}>
           {slim ? <button type="button" className="lane-head" aria-label={tr(`Options for layer ${t.name}`, `Opções da camada ${t.name}`)} onClick={() => setLayer(t.id)}><b>{t.name}</b>{(t.locked || t.hidden || t.muted) && <Icon name={t.locked ? 'lock' : t.hidden ? 'eyeoff' : 'mute'} size={14} />}</button> : <div className="lane-head"><b>{t.name}</b>
@@ -112,13 +125,14 @@ export function Timeline() {
             <IconButton icon={t.muted ? 'mute' : 'sound'} on={t.muted} label={t.muted ? tr(`Unmute ${t.name}`, `Ativar som de ${t.name}`) : tr(`Mute ${t.name}`, `Silenciar ${t.name}`)} onClick={() => flag(t, 'muted')} />
             <IconButton icon={t.locked ? 'lock' : 'unlock'} on={t.locked} label={t.locked ? tr(`Unlock ${t.name}`, `Desbloquear ${t.name}`) : tr(`Lock ${t.name}`, `Bloquear ${t.name}`)} onClick={() => flag(t, 'locked')} />
           </div>}
-          <div className="lane-clips" onPointerDown={e => { if (e.target !== e.currentTarget) return; if (e.pointerType !== 'mouse') touch(e, () => { select([]); player.pause(); player.jump(onFrame(timeAt(e.clientX))) }); else { select([]); scrub(e) } }}>
-            {t.clips.map(c => <ClipView key={c.id} c={c} zoom={zoom} on={selection.includes(c.id)} trims={!byFinger || (selection.length === 1 && selection[0] === c.id)} grab={e => grab(e, c, t.locked)} trim={(e, edge) => trim(e, c, edge)} locked={t.locked} />)}
+          <div className="lane-clips" onPointerDown={e => { if (e.target !== e.currentTarget) return; if (e.pointerType !== 'mouse') touch(e, () => { if (!several) select([]); player.pause(); player.jump(onFrame(timeAt(e.clientX))) }); else if (e.button === 0 && (several || e.shiftKey || e.ctrlKey || e.metaKey)) lasso(e, true); else { select([]); scrub(e) } }}>
+            {t.clips.map(c => <ClipView key={c.id} c={c} zoom={zoom} on={selection.includes(c.id)} trims={!several && (!byFinger || (selection.length === 1 && selection[0] === c.id))} grab={e => grab(e, c, t.locked)} trim={(e, edge) => trim(e, c, edge)} locked={t.locked} />)}
             {!dur && t.kind === 'visual' && <p className="tl-empty">{phone ? tr('Tap Add to pick a scene or a clip.', 'Toque em Adicionar e escolha uma cena ou clipe.') : tr('Click a clip in the library, or drop files here.', 'Clique em um clipe da biblioteca ou solte arquivos aqui.')}</p>}
           </div></div>)}
         <div className="add-tracks"><Menu label={tr('Layers', 'Camadas')} items={[
           { label: tr('Add picture layer', 'Adicionar camada de imagem'), run: () => edit(d => { addTrack(d, 'visual') }) }, { label: tr('Add sound layer', 'Adicionar camada de som'), run: () => edit(d => { addTrack(d, 'audio') }) },
           { label: tr('Remove empty layers', 'Remover camadas vazias'), run: () => edit(d => { const keep = d.tracks.filter(t => t.clips.length); d.tracks = keep.some(t => t.kind === 'visual') ? keep : [d.tracks.find(t => t.kind === 'visual')!, ...keep] }) }]} /></div>
+        {rope && <i className="lasso" style={{ left: rope.l, top: rope.t, width: rope.r - rope.l, height: rope.b - rope.t }} />}
         {mark !== null && <i className="snap-mark" style={{ left: HEAD + mark * zoom }} />}
         <Playhead head={HEAD} zoom={zoom} />
       </div>

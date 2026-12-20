@@ -290,9 +290,16 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; bord
 .import { display: grid; gap: 10px; justify-items: start; margin-bottom: 14px }
 
 .stage { grid-area: stage; display: grid; grid-template-rows: minmax(0, 1fr) 46px; min-width: 0; min-height: 0; background: #070410 }
-.stage-area { position: relative; display: grid; place-items: center; overflow: hidden; min-height: 0 }
-.screen { position: relative; background: #000; box-shadow: 0 0 0 1px var(--line) }
-.screen canvas { display: block; width: 100%; height: 100% }
+.stage-area { position: relative; overflow: hidden; min-height: 0; touch-action: none }
+.stage-area.hand { cursor: grab } .stage-area.hand * { cursor: inherit !important }
+.view-float { position: absolute; right: 6px; top: 6px; display: flex; align-items: center; gap: 4px; z-index: 4 } .view-float :is(.icon-btn, .btn) { background: #170f30d9; border: 1px solid var(--line) } .view-float .icon-btn.on { background: var(--violet); color: #fff }
+.view-zoom { min-width: 40px; text-align: center; font: 500 12px var(--code); color: var(--mute) } .view-float .view-zoom { background: #170f30d9; padding: 3px 0 }
+.several-bar { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 14px; background: #1b1238f2; border: 1px solid var(--violet-hi); border-radius: 4px; font-size: 14px; white-space: nowrap; z-index: 4 }
+.typing :is(.view-float, .several-bar) { display: none }
+.lasso { position: absolute; border: 1px solid #fff; background: #a06bff33; pointer-events: none; z-index: 9 }
+.align-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px } .align-row .icon-btn { width: auto; border: 1px solid var(--line) }
+.screen { position: absolute; left: 50%; top: 50%; background: #000; box-shadow: 0 0 0 1px var(--line) }
+.screen canvas { position: absolute; display: block; width: 100%; height: 100% }
 .overlay { position: absolute; inset: 0; touch-action: none }
 .sel-box, .hover-box { position: absolute; border: 1.5px solid var(--violet-hi); pointer-events: none }
 .sel-box { box-shadow: 0 0 0 1px #0b071880 }
@@ -314,7 +321,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; bord
 .guides .third { position: absolute; border: 0 solid #ffffff55 }
 .guides .third.v { inset: 0 33.333%; border-width: 0 1px } .guides .third.h { inset: 33.333% 0; border-width: 1px 0; width: auto; height: auto; background: none; transform: none; pointer-events: none }
 .transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 12px; border-top: 1px solid var(--line); background: var(--night) }
-.transport .right { grid-column: 3; display: flex; justify-content: flex-end; gap: 4px }
+.transport .right { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; gap: 4px }
 .play-set { display: flex; align-items: center; gap: 4px }
 .play-set .play { width: 40px; height: 36px; color: #fff; background: var(--violet); border-radius: 0; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%) }
 .play-set .play:hover { background: #8f4bff }
@@ -425,7 +432,7 @@ button.lane-head { display: grid; place-items: center; align-content: center; ga
   .key-btn { width: 36px; height: 36px } .key-btn::before { width: 12px; height: 12px } .num .key-btn { right: -6px; top: -11px }
   .menu-list button { min-height: 46px }
   .h::after { inset: -15px } .h.corner { width: 14px; height: 14px }
-  .asset .del { opacity: 1 }
+  .asset .del { opacity: 1 } .align-row { grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)) }
   /* a swipe over a clip scrolls the timeline. Holding the clip picks it up */
   .clip { touch-action: pan-x pan-y; -webkit-touch-callout: none }
   .clip.on .edge, .clip:hover .edge { width: min(22px, 30%); background: #ffffffe6 } .clip.solo b { left: min(22px, 30%) }

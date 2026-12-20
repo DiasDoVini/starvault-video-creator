@@ -4,6 +4,8 @@ import { tr } from '../i18n'
 import { isColor } from '../model/ops'
 
 const PATHS: Record<string, string> = {
+  several: 'M4 8V4h4M16 4h4v4M8 20H4v-4M20 14v6h-6M8 12l3 3 5-6', minus: 'M5 12h14', alignLeft: 'M4 4v16M8 6h11v4H8zM8 14h7v4H8z', alignCenter: 'M12 3v3M12 10v4M12 18v3M5 6h14v4H5zM8 14h8v4H8z', alignRight: 'M20 4v16M5 6h11v4H5zM9 14h7v4H9z',
+  alignTop: 'M4 4h16M6 8h4v11H6zM14 8h4v7h-4z', alignMiddle: 'M3 12h3M10 12h4M18 12h3M6 5h4v14H6zM14 8h4v8h-4z', alignBottom: 'M4 20h16M6 5h4v11H6zM14 9h4v7h-4z', spreadX: 'M4 4v16M20 4v16M9.5 7h5v10h-5z', spreadY: 'M4 4h16M4 20h16M7 9.5h10v5H7z',
   play: 'M7 4.5v15l12-7.5z', pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', start: 'M6 5h2.5v14H6zM19 5v14L9.5 12z', undo: 'M9 5 4 10l5 5M4.5 10H14a5 5 0 0 1 0 10h-3', redo: 'm15 5 5 5-5 5M19.5 10H10a5 5 0 0 0 0 10h3',
   cut: 'M12 3v18M8 7 4 12l4 5M16 7l4 5-4 5', trash: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5', copy: 'M8 8h12v12H8zM4 16V4h12', plus: 'M12 5v14M5 12h14', eye: 'M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z',
   eyeoff: 'M3 3l18 18M10 5.8c.6-.2 1.300-.3 2-.3 6 0 10 6.500 10 6.500a17 17 0 0 1-3 3.500M6 7.500A17 17 0 0 0 2 12s4 6.500 10 6.500c1.500 0 2.800-.4 4-1', sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11', mute: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 10l5 5M21 10l-5 5',
