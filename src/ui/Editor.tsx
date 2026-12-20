@@ -10,6 +10,7 @@ import { getAsset, loadLibrary, useLibrary } from '../store/library'
 import { saveCopy } from '../store/backup'
 import { OfflineDialog } from './Backup'
 import { BrandDialog } from './Brand'
+import { CaptionsPanel, openCaptions, useCaptionPanel } from './Captions'
 import { ExportDialog } from './ExportDialog'
 import { Publish } from './Publish'
 import { Inspector } from './Inspector'
@@ -47,7 +48,7 @@ function keys(e: KeyboardEvent) {
 const pasted = (e: ClipboardEvent) => { if (!useEditor.getState().project || typing(e)) return; const f = [...(e.clipboardData?.files ?? [])]; e.preventDefault(); if (f.length) void importFiles(f, {}); else paste() }
 
 export function Editor({ id }: { id: string }) {
-  const board = useTactics(s => !!s.group)
+  const board = useTactics(s => !!s.group), captions = useCaptionPanel(s => s.open)
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'busy'>('loading'), p = useEditor(s => s.project), stolen = useEditor(s => s.stolen), [out, setOut] = useState(false), [post, setPost] = useState(false), [drop, setDrop] = useState(false), pane = useEditor(s => s.pane), picked = useEditor(s => s.selection.length > 0), phone = usePhone(), typingBox = useKeyboard(), [low, setLow] = useState(() => ({ stage: 40, sheet: innerHeight < 700 ? 46 : 54 })), [tall, setTall] = useState(() => Number(localStorage.getItem('starvault-timeline')) || 250), ready = useLibrary(s => s.ready)
   const open = (steal: boolean) => { setState('loading'); openProject(id, steal).then(setState).catch(e => { oops(e); setState('missing') }) }
   useEffect(() => {
@@ -78,7 +79,7 @@ export function Editor({ id }: { id: string }) {
     {image && <Layers p={p} />}
     {phone && <><i className="low-grip" onPointerDown={split} />
       <nav className="panes" aria-label={tr('Editor panels', 'Painéis do editor')}>{([['library', tr('Add', 'Adicionar'), 'plus'], ['stage', image ? tr('Layers', 'Camadas') : tr('Timeline', 'Linha do tempo'), image ? 'layers' : 'film'], ['inspector', tr('Adjust', 'Ajustar'), 'sliders']] as const).map(([k, l, i]) => <button type="button" key={k} aria-pressed={pane === k} onClick={() => show(k)}><span className="pane-icon"><Icon name={i} />{k === 'inspector' && picked && <i className="dot" />}</span>{l}</button>)}</nav></>}
-    {board && <TacticsPanel p={p} />}
+    {board ? <TacticsPanel p={p} /> : captions && !image && <CaptionsPanel p={p} />}
     {drop && <div className="drop"><strong>{tr('Drop to import', 'Solte para importar')}</strong></div>}
     {out && <ExportDialog onClose={() => setOut(false)} />}
     {post && <Publish onClose={() => setPost(false)} />}
@@ -98,7 +99,7 @@ function TopBar({ p, onExport, onPublish }: { p: Project; onExport: () => void; 
     <span className="spacer" />
     {link.state === 'on' && <a href="#/agents" className={`agent-chip ${link.busy ? 'busy' : ''}`}><Icon name="agent" size={16} />{link.busy ? link.busy.replace(/_/g, ' ') : tr('Agent connected', 'Agente conectado')}</a>}
     <IconButton icon="undo" label={tr('Undo (Ctrl+Z)', 'Desfazer (Ctrl+Z)')} disabled={!past} onClick={undo} /><IconButton icon="redo" label={tr('Redo (Ctrl+Y)', 'Refazer (Ctrl+Y)')} disabled={!future} onClick={redo} />
-    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } }, { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) }, { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') }, { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') }, { label: tr('Channel brand', 'Marca do canal'), run: () => setBrand(true) }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
+    <Menu label={tr('Project options', 'Opções do projeto')} items={[...(p.kind === 'video' ? [{ label: tr('Captions', 'Legendas'), run: () => openCaptions() }, { label: tr('Title and description', 'Título e descrição'), run: onPublish }] : []), { label: tr('Save as file', 'Salvar como arquivo'), run: () => { saveCopy(p).catch(oops) } }, { label: tr('Keep for offline use', 'Deixar disponível sem internet'), run: () => setOffline(true) }, { label: tr('Make other sizes', 'Fazer outros tamanhos'), run: () => setCopies('sizes') }, { label: tr('Copy in another language', 'Copiar em outro idioma'), run: () => setCopies('language') }, { label: tr('Channel brand', 'Marca do canal'), run: () => setBrand(true) }, { label: tr('Project settings', 'Ajustes do projeto'), run: () => { select([]); useEditor.setState({ pane: 'inspector' }) } }]} />
     <button type="button" className="btn primary" onClick={onExport}>{tr('Export', 'Exportar')}</button>
     {copies && <CopyDialog kind={copies} project={p} onClose={() => setCopies('')} />}
     {offline && <OfflineDialog project={p} onClose={() => setOffline(false)} />}

@@ -13,6 +13,7 @@ import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, 
 import { SlotsBar } from './Slots'
 import { SceneTools } from './Videos'
 import { startDrawing } from './Route'
+import { openCaptions } from './Captions'
 import { openBoard } from './Tactics'
 import { Icon, IconButton, oops, toast } from './bits'
 import { isPhone, usePhone } from './screen'
@@ -62,7 +63,7 @@ async function importSrt(f: File) {
   const list = parseSrt(await f.text())
   if (!list.length) { toast(tr('No captions found in that file', 'Nenhuma legenda encontrada no arquivo'), { bad: true }); return }
   edit(p => { const u = Math.min(p.width, p.height) / 1080, t = addTrack(p, 'visual', 'CC'); for (const l of list) insertClip(p, patchClip(newClip('text', p, { name: l.text.slice(0, 40) }), { start: l.start, duration: l.end - l.start, w: p.width * 0.86, y: p.height * (p.height > p.width ? 0.68 : 0.86), text: { text: l.text, font: 'Saira', size: 58 * u, weight: 800, upper: false, strokeWidth: 8 * u, lineHeight: 1.1 } }), t.id) })
-  toast(tr(`${list.length} captions added`, `${list.length} legendas adicionadas`))
+  toast(tr(`${list.length} captions added`, `${list.length} legendas adicionadas`), useEditor.getState().project?.kind === 'video' ? { action: { label: tr('Edit', 'Editar'), run: () => openCaptions() } } : {})
 }
 
 /* ---------- template pictures, drawn by the real compositor ---------- */

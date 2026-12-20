@@ -36,6 +36,11 @@ export interface Chroma { color: string; tolerance: number; softness: number; sp
 /** The part of the box that is shown. The centre and the size are fractions of the box, the feather is in canvas pixels. */
 export interface Mask { kind: (typeof MASKS)[number]; x: number; y: number; w: number; h: number; radius: number; feather: number }
 
+/** A word of a caption, in seconds from the start of the clip. `was` is what was heard before a name was corrected, and `p` how sure that was, kept only when it is low. */
+export interface Word { t: number; d: number; w: string; p?: number; was?: string }
+/** The text of the clip is what is shown. The list only tells when its words are said, so the text can be edited freely. */
+export interface Said { look: 'none' | 'color' | 'box' | 'pop' | 'fill' | 'show'; color: string; list: Word[]; /** The times are a guess, shared out over the sentence. */ rough?: boolean }
+
 export interface Clip {
   id: string; type: ClipType; name: string
   /** Position on the timeline, seconds. */
@@ -62,6 +67,8 @@ export interface Clip {
   /** A narration: the other sounds go down while it has voice. */
   voice?: boolean
   text?: TextStyle; shape?: ShapeStyle
+  /** A caption that follows a voice: when each word is said and how the current one stands out. */
+  said?: Said
   /** A place in a ready-made video kept for the person's footage, and what should go there. Without an asset it is still empty. */
   slot?: string
   /** Clips that came from the same template. */

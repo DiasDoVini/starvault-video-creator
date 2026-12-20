@@ -17,6 +17,7 @@
     "@fontsource-variable/teko": "^5.3.1",
     "immer": "^11.2.15",
     "mediabunny": "^1.66.8",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"
