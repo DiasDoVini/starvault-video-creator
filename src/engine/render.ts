@@ -6,6 +6,8 @@ import { filterFrame } from './filters'
 import { drawRoute } from './route'
 import { cutOut, maskPath, type Cut } from './mask'
 import { COUNTDOWN } from '../model/scene-tournament'
+import { gapOf } from '../model/captions'
+import { drawSaid } from './caption'
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export interface Frame { img: CanvasImageSource; w: number; h: number }
@@ -60,8 +62,9 @@ export function shapePath(ctx: Ctx, kind: ShapeStyle['kind'], x: number, y: numb
 /** 65.2 seconds are 01:06, so the last second shows 00:01. */
 export function timeLeft(s: number) { const n = Math.max(0, Math.ceil(s - 1e-3)), two = (v: number) => String(v).padStart(2, '0'); return `${n >= 3600 ? `${Math.floor(n / 3600)}:` : ''}${two(Math.floor(n / 60) % 60)}:${two(n % 60)}` }
 export interface TextLayout { lines: { text: string; w: number }[]; w: number; h: number; lh: number }
-export function layoutText(ctx: Ctx, s: TextStyle, maxW: number): TextLayout {
+export function layoutText(ctx: Ctx, s: TextStyle, maxW: number, gap = 0): TextLayout {
   ctx.font = fontOf(s)
+  if ('wordSpacing' in ctx) ctx.wordSpacing = `${gap}px`
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${s.spacing}px`
   const width = (t: string) => ctx.measureText(t).width, lines: TextLayout['lines'] = []
   for (const raw of (s.upper ? s.text.toUpperCase() : s.text).split('\n')) {
@@ -76,8 +79,8 @@ export function layoutText(ctx: Ctx, s: TextStyle, maxW: number): TextLayout {
   return { lines, w: Math.max(...lines.map(l => l.w)), h: lh * lines.length, lh }
 }
 
-function drawText(ctx: Ctx, c: Clip) {
-  const s = c.text!, L = layoutText(ctx, s, c.w), x0 = -c.w / 2, top = -L.h / 2
+function drawText(ctx: Ctx, c: Clip, lt = NaN) {
+  const s = c.text!, L = layoutText(ctx, s, c.w, gapOf(c)), x0 = -c.w / 2, top = -L.h / 2
   const xOf = (w: number) => (s.align === 'left' ? x0 : s.align === 'right' ? x0 + c.w - w : -w / 2)
   if (s.bgShape !== 'none' && s.bg) {
     ctx.fillStyle = s.bg
@@ -89,7 +92,8 @@ function drawText(ctx: Ctx, c: Clip) {
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; ctx.lineJoin = 'round'
   // centre the capitals in the line, whatever the font's own metrics are
   const m = ctx.measureText('H'), cap = m.actualBoundingBoxAscent
-  L.lines.forEach((l, i) => {
+  if (c.said && c.said.look !== 'none' && !Number.isNaN(lt)) drawSaid(ctx, c, lt, L.lines.map((l, i) => ({ text: l.text, x: xOf(l.w), base: top + (i + 0.5) * L.lh + cap / 2 })), cap, scaleOf(ctx), shapePath)
+  else L.lines.forEach((l, i) => {
     const x = xOf(l.w), mid = top + (i + 0.5) * L.lh, base = mid + cap / 2
     let fill: string | CanvasGradient = s.color
     if (s.color2) { const g = ctx.createLinearGradient(0, base - cap, 0, base); g.addColorStop(0, s.color); g.addColorStop(1, s.color2); fill = g }
@@ -160,7 +164,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   }
   const body = () => {
     if (cut) drawCut(ctx, c, cut)
-    else if (c.type === 'text') drawText(ctx, c.text!.text.includes(COUNTDOWN) ? { ...c, text: { ...c.text!, text: c.text!.text.replaceAll(COUNTDOWN, timeLeft(c.duration - lt)) } } : c)
+    else if (c.type === 'text') drawText(ctx, c.text!.text.includes(COUNTDOWN) ? { ...c, text: { ...c.text!, text: c.text!.text.replaceAll(COUNTDOWN, timeLeft(c.duration - lt)) } } : c, motion ? lt : NaN)
     else if (c.shape?.kind === 'route') drawRoute(ctx, c, motion ? lt : Infinity, scaleOf(ctx))
     else if (c.type === 'shape') drawShape(ctx, c)
     else if (frame) drawMedia(ctx, c, frame)
@@ -303,5 +307,5 @@ let measure: Ctx | undefined
 export function clipBox(c: Clip): { w: number; h: number } {
   if (c.type !== 'text') return { w: c.w, h: c.h }
   measure ??= document.createElement('canvas').getContext('2d')!
-  return { w: c.w, h: layoutText(measure, c.text!, c.w).h }
+  return { w: c.w, h: layoutText(measure, c.text!, c.w, gapOf(c)).h }
 }

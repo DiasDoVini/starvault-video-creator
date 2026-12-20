@@ -4,6 +4,7 @@ import { tr } from '../i18n'
 import { isColor } from '../model/ops'
 
 const PATHS: Record<string, string> = {
+  caption: 'M3.5 5h17v14h-17zM7 12h4M13.5 12H17M7 15.5h6M15.500 15.5H17', join: 'M4 5v14M20 5v14M7 12h3.5M17 12h-3.5M8.5 9.5 11 12l-2.5 2.5M15.5 9.5 13 12l2.5 2.5',
   several: 'M4 8V4h4M16 4h4v4M8 20H4v-4M20 14v6h-6M8 12l3 3 5-6', minus: 'M5 12h14', alignLeft: 'M4 4v16M8 6h11v4H8zM8 14h7v4H8z', alignCenter: 'M12 3v3M12 10v4M12 18v3M5 6h14v4H5zM8 14h8v4H8z', alignRight: 'M20 4v16M5 6h11v4H5zM9 14h7v4H9z',
   alignTop: 'M4 4h16M6 8h4v11H6zM14 8h4v7h-4z', alignMiddle: 'M3 12h3M10 12h4M18 12h3M6 5h4v14H6zM14 8h4v8h-4z', alignBottom: 'M4 20h16M6 5h4v11H6zM14 9h4v7h-4z', spreadX: 'M4 4v16M20 4v16M9.5 7h5v10h-5z', spreadY: 'M4 4h16M4 20h16M7 9.5h10v5H7z',
   play: 'M7 4.5v15l12-7.5z', pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', start: 'M6 5h2.5v14H6zM19 5v14L9.5 12z', undo: 'M9 5 4 10l5 5M4.5 10H14a5 5 0 0 1 0 10h-3', redo: 'm15 5 5 5-5 5M19.5 10H10a5 5 0 0 0 0 10h3',

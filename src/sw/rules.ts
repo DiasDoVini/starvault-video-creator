@@ -7,6 +7,8 @@ export const shellCache = (version: string) => `${APP}:shell:${version}`
 export const isShell = (name: string) => name.startsWith(`${APP}:shell:`)
 /** Kit files saved as they are used, up to a limit, and kit files a person asked to keep. */
 export const SEEN = `${APP}:kit`, KEPT = `${APP}:kit-kept`
+/** The speech engine and its models, kept by src/captions/models.ts for those who asked for captions. Versions of the site do not touch it. */
+export const SPEECH = 'starvault-video-speech'
 export const isOurs = (name: string) => name.startsWith(`${APP}:`)
 /** Where a kit file is in the caches. The revision is part of the address, so a file that changed is never mistaken for the new one. */
 export const kitKey = (scope: string, path: string, rev: string) => `${scope}${path}?v=${rev}`

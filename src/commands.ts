@@ -1,5 +1,6 @@
 // Every action an agent can take. The MCP server, window.starvault and parts of the interface all call run().
 import { addArrow, buildBoard, listBoards } from './board-commands'
+import { CAPTION_COMMANDS, CAPTION_OPS } from './caption-commands'
 import { exportAnimation } from './engine/animation'
 import { exportVideo, fileName, renderStill, type ExportOptions } from './engine/export'
 import {
@@ -38,6 +39,7 @@ export function compactClip(c: Clip, p: Project) {
   const d = newClip(c.type, p) as unknown as P, out: P = { id: c.id, type: c.type, name: c.name, start: c.start, duration: c.duration, end: clipEnd(c) }
   for (const [k, v] of Object.entries(c)) {
     if (k in out || k === 'tpl' || k === 'board') continue
+    if (k === 'said') { out.said = { look: c.said!.look, color: c.said!.color, words: c.said!.list.length }; continue } // the times are in get_captions
     if (['x', 'y', 'w', 'h'].includes(k) ? c.type !== 'audio' : JSON.stringify(v) !== JSON.stringify(d[k])) out[k] = v
   }
   return round(out) as P
@@ -84,7 +86,7 @@ function updateClip(p: Project, q: P) {
   const moved = next.start !== f.clip.start || next.duration !== f.clip.duration || q.track
   const want = next.start, at = f.clip.start
   Object.assign(f.clip, next, { start: at })
-  for (const k of ['voice', 'freeze', 'chroma', 'mask', 'slot'] as const) if (!next[k]) delete f.clip[k]
+  for (const k of ['voice', 'freeze', 'chroma', 'mask', 'slot', 'said'] as const) if (!next[k]) delete f.clip[k]
   if (moved && !moveClips(p, [f.clip.id], want - at, q.track)) throw new Error(`Clip ${q.id} does not fit there: it would overlap`)
   return f.clip.id
 }
@@ -196,6 +198,7 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
       ...q.style, text: { text: l.text, font: 'Saira', size: 58 * u, weight: 800, upper: false, strokeWidth: 8 * u, lineHeight: 1.1, ...q.style?.text },
     }), track.id).id)
   },
+  ...CAPTION_OPS,
 }
 
 /** Steps that need the beat wait until the music was heard. */
@@ -263,6 +266,8 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
     return { id: p.id, name: p.name, textsChanged: changed, leftToTranslate: left, note: 'Texts the person wrote are not translated. Open the copy with open_project and change each text in leftToTranslate with update_clip' }
   },
   get_project: () => describe(current()),
+  get_captions: (q, ctx) => CAPTION_COMMANDS.get_captions(current(), q, ctx),
+  transcribe: (q, ctx) => CAPTION_COMMANDS.transcribe(current(), q, ctx),
   get_board: () => round(listBoards(current())),
   get_clip: q => { const p = current(), { clip, track } = need(p, q.id); return { track: track.id, ...(round(clip) as P) } },
   ...Object.fromEntries(Object.entries(OPS).map(([name, fn]) => [name, async (q: P) => {

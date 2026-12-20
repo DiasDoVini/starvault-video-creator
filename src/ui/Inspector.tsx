@@ -9,6 +9,7 @@ import { getAsset, refOf, useLibrary } from '../store/library'
 import { toRoute } from '../model/route'
 import { Align } from './Align'
 import { BeatPanel, CutButton } from './Beats'
+import { CaptionLink } from './Captions'
 import { Cutout, Plays } from './Effects'
 import { addText } from './Library'
 import { DuckRange } from './Record'
@@ -91,6 +92,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
     {!one && <Align p={p} ids={ids} />}{!one && video && <CutButton p={p} ids={ids} />}
     {one && a?.item && <ItemInfo a={a} />}
 
+    {one && <CaptionLink p={p} c={c} />}
     {all('text') && <Section title={tr('Text', 'Texto')}>
       {one && <textarea id="clip-text" rows={Math.min(5, c.text!.text.split('\n').length + 1)} value={c.text!.text} aria-label={tr('Text', 'Texto')} onChange={e => set(x => { x.text!.text = e.target.value; x.name = e.target.value.slice(0, 60) || 'text' }, 'txt')} onBlur={endMerge} />}
       <div className="pair"><Pick label={tr('Font', 'Fonte')} value={c.text!.font} options={FONTS.map(f => [f, f] as const)} onChange={v => set(x => { x.text!.font = v })} /><Num label={tr('Size', 'Tamanho')} value={c.text!.size} min={4} max={2000} onChange={v => set(x => { x.text!.size = v }, 'tsize')} {...end} /></div>

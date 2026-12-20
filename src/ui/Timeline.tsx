@@ -12,6 +12,7 @@ import { usePhone, useTouch } from './screen'
 import { mates } from './arrange'
 import { isMulti, useView } from './view'
 import { HighlightDialog, MarkButton, MarkFlags } from './Marks'
+import { openCaptions } from './Captions'
 import { Recorder } from './Record'
 import { dropOnSlot } from './Slots'
 import { BeatDialog, BeatRuler, BeatSnapButton, ClipWave, openCut, toBeat } from './Beats'
@@ -149,6 +150,7 @@ export function Timeline() {
           </div></div>)}
         <div className="add-tracks"><Menu label={tr('Layers', 'Camadas')} items={[
           { label: tr('Add picture layer', 'Adicionar camada de imagem'), run: () => edit(d => { addTrack(d, 'visual') }) }, { label: tr('Add sound layer', 'Adicionar camada de som'), run: () => edit(d => { addTrack(d, 'audio') }) },
+          ...(p.kind === 'video' ? [{ label: tr('Captions', 'Legendas'), run: () => openCaptions() }] : []),
           { label: tr('Remove empty layers', 'Remover camadas vazias'), run: () => edit(d => { const keep = d.tracks.filter(t => t.clips.length); d.tracks = keep.some(t => t.kind === 'visual') ? keep : [d.tracks.find(t => t.kind === 'visual')!, ...keep] }) },
           ...(slim ? [] : [{ label: tr('Cut on the beat', 'Cortar na batida'), run: () => openCut() }])]} /></div>
         {rope && <i className="lasso" style={{ left: rope.l, top: rope.t, width: rope.r - rope.l, height: rope.b - rope.t }} />}

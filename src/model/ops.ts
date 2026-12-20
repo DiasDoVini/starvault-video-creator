@@ -1,4 +1,5 @@
 import { hubs, readBoard } from './board'
+import { readSaid } from './captions'
 import { LINE, readRoute } from './route'
 import { ANIMS, BLENDS, FONTS, MASKS, SHAPES, TRANSITIONS } from './types'
 import type { Chroma, Clip, ClipType, Ease, Filters, Key, KeyProp, Mask, Project, ShapeStyle, TextStyle, Track } from './types'
@@ -120,6 +121,7 @@ export function splitClip(p: Project, id: string, at: number): string | null {
   right.animIn = { ...right.animIn, type: 'none' }
   right.transition = { ...right.transition, type: 'none' }
   if (right.shape?.route) right.shape.route.delay -= cut // the arrow goes on drawing from where it was
+  right.said?.list.forEach(w => { w.t -= cut })
   delete right.board
   left.duration = cut; left.fadeOut = 0
   left.animOut = { ...left.animOut, type: 'none' }
@@ -190,6 +192,7 @@ export function trimClip(p: Project, id: string, edge: 'start' | 'end', t: numbe
   if (media) c.in = Math.max(0, c.in + d * c.speed)
   for (const list of Object.values(c.keys)) for (const k of list) k.t -= d
   if (c.shape?.route) c.shape.route.delay -= d
+  c.said?.list.forEach(w => { w.t -= d })
 }
 /** Changes the speed and keeps the same piece of the source, so the clip gets longer or shorter. */
 export function setSpeed(p: Project, id: string, speed: number) {
@@ -301,7 +304,8 @@ export function patchClip(c: Clip, raw: unknown): Clip {
   const board = p.board === undefined ? c.board : readBoard(p.board)
   if (board) n.board = board
   if (c.type === 'text') {
-    const d = c.text ?? defaultText()
+    const d = c.text ?? defaultText(), said = p.said === undefined ? c.said : p.said ? readSaid(p.said, c.said) : undefined
+    if (said) n.said = said
     n.text = {
       text: str(typeof p.text === 'string' ? p.text : tx.text, d.text), font: one(tx.font, FONTS, d.font), size: num(tx.size, d.size, 4, 2000), weight: num(tx.weight, d.weight, 100, 900),
       italic: bool(tx.italic, d.italic), upper: bool(tx.upper, d.upper), color: color(tx.color, d.color), color2: color(tx.color2, d.color2), align: one(tx.align, ['left', 'center', 'right'], d.align),

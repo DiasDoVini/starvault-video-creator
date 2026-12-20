@@ -1,6 +1,6 @@
 // The service worker. It keeps the site itself, and the kit files that were used, so the editor opens without internet.
 // plugin.ts bundles it at build time, with the list of files of that build. The decisions are in rules.ts.
-import { KEPT, SEEN, isShell, kitKey, oldShells, piece, readKey, readRange, route, seenLimit, shellCache, tooMuch, type Build } from './rules'
+import { KEPT, SEEN, SPEECH, isShell, kitKey, oldShells, piece, readKey, readRange, route, seenLimit, shellCache, tooMuch, type Build } from './rules'
 
 declare const BUILD: Build
 interface Later extends Event { waitUntil(p: Promise<unknown>): void }
@@ -46,7 +46,7 @@ async function fromShell(e: Fetching, path: string): Promise<Response> {
   const key = scope + path, now = await (await caches.open(shellCache(BUILD.version))).match(key)
   if (now) return now
   for (const name of await shells()) { const r = await (await caches.open(name)).match(key); if (r) return r } // a tab still on the version before
-  return fetch(e.request)
+  return (await caches.match(key, { cacheName: SPEECH })) ?? fetch(e.request)
 }
 
 /* ---------- the kit ---------- */

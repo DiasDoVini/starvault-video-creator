@@ -22,7 +22,7 @@ function bitmap(ref: string) {
   }
   return p
 }
-const openInput = async (ref: string) => new Input({ source: new BlobSource(await assetBlob(ref)), formats: ALL_FORMATS })
+export const openInput = async (ref: string) => new Input({ source: new BlobSource(await assetBlob(ref)), formats: ALL_FORMATS })
 
 function sampleFrame(s: VideoSample): Frame {
   if (!s.rotation) return { img: s.toCanvasImageSource(), w: s.displayWidth, h: s.displayHeight }
@@ -121,7 +121,7 @@ class Mixer {
   async close() { for (const s of this.sinks.values()) (await s.catch(() => null))?.input.dispose() }
 }
 /** Joins decoded packets into one gapless buffer. */
-async function gather(sink: AudioBufferSink, from: number, to: number): Promise<AudioBuffer | null> {
+export async function gather(sink: AudioBufferSink, from: number, to: number): Promise<AudioBuffer | null> {
   let out: AudioBuffer | null = null
   for await (const { buffer, timestamp } of sink.buffers(Math.max(0, from), to)) {
     const sr = buffer.sampleRate
