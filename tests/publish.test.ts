@@ -18,6 +18,11 @@ describe('draft for publishing', () => {
     const p = video(); p.tracks[0].hidden = true; footage(p, 5); expect(readFacts(p, lib).heroes).toEqual([])
     const t = newProject({ kind: 'image', width: 1920, height: 1080 }); applyTemplate(t, lib, 'tier-list'); expect(readFacts(t, lib).heroes).toEqual([]); expect(draftPost(t, lib).title).toBe('Hero tier list | STARVAULT')
   })
+  it('sends only as many hashtags as a network takes', () => {
+    const d = { ...draftPost(guide(), lib), tags: '#a #b #c #d #e #f #g' }
+    expect(postFor(d, 'short', 5)).toBe(`${d.title}\n\n#a #b #c #d #e`); expect(postFor(d, 'short')).toContain('#g')
+    expect(NETWORKS.find(n => n.id === 'reels')!.hashtags).toBe(5); expect(NETWORKS.find(n => n.id === 'discord')!.bytes).toBe(20e6)
+  })
   it('writes title, description and hashtags in both languages', () => {
     const en = draftPost(guide(), lib), pt = draftPost(guide(), lib, 'pt')
     expect(en.title).toBe('Mars: Tank build | STARVAULT'); expect(en.description).toContain('in STARVAULT.'); expect(en.description).toContain('- Berserk (Attack, 1,500): Deal 50% more damage'); expect(en.tags).toContain('#STARVAULT'); expect(en.tags).toContain('#Mars')

@@ -20,9 +20,9 @@ export const NETWORKS: { id: string; name: string; shape: 'wide' | 'tall' | 'squ
   { id: 'youtube', name: 'YouTube', shape: 'wide', post: 'full', title: 100, text: 5000, hashtags: 60, seconds: 900, why: ['longer videos need an account verified by phone', 'vídeos maiores precisam de uma conta verificada por telefone'] },
   { id: 'shorts', name: 'YouTube Shorts', shape: 'square or tall', post: 'full', title: 100, text: 5000, hashtags: 60, seconds: 180 },
   { id: 'tiktok', name: 'TikTok', shape: 'tall', post: 'short' },
-  { id: 'reels', name: 'Instagram Reels', shape: 'tall', post: 'short', text: 2200 },
+  { id: 'reels', name: 'Instagram Reels', shape: 'tall', post: 'short', text: 2200, hashtags: 5 },
   { id: 'x', name: 'X', shape: 'any', post: 'short', text: 280, seconds: 140, bytes: 512e6, why: ['on a free account', 'em uma conta gratuita'] },
-  { id: 'discord', name: 'Discord', shape: 'any', post: 'short', text: 2000, bytes: 10e6, why: ['on a free account', 'em uma conta gratuita'] },
+  { id: 'discord', name: 'Discord', shape: 'any', post: 'short', text: 2000, bytes: 20e6, why: ['on a free account', 'em uma conta gratuita'] },
 ]
 /** Parts of a vertical video that the apps cover, as shares of the height. The same as the guides over the canvas. */
 export const COVERED = { top: 0.07, bottom: 0.18 }
@@ -166,7 +166,8 @@ export function setPost(p: Project, key: keyof Post, value: string | undefined) 
 }
 
 /** What to paste in a network: YouTube takes the long text, the others take one caption. */
-export const postFor = (d: Draft, kind: 'full' | 'short') => (kind === 'full' ? [d.description, d.chapters, d.tags] : [d.title, d.tags]).map(s => s.trim()).filter(Boolean).join('\n\n')
+/** `most`: for the networks that refuse a post with too many hashtags, only the first ones go. */
+export const postFor = (d: Draft, kind: 'full' | 'short', most = Infinity) => (kind === 'full' ? [d.description, d.chapters, d.tags] : [d.title, d.tags.split(/\s+/).slice(0, most).join(' ')]).map(s => s.trim()).filter(Boolean).join('\n\n')
 
 const EM: Record<string, number> = { Teko: 0.42, Orbitron: 0.82, Saira: 0.54, Impact: 0.52, Arial: 0.6 }
 /** Where the words of a text clip are, in canvas pixels. An estimate that works without a canvas, and leaves rotation out. */
@@ -198,7 +199,7 @@ export function checkPost(p: Project, lib: PostLibrary, d: Draft & { facts: Fact
   const size = `${p.width} × ${p.height}`, long = (s: number) => (s < 60 || s % 60 ? `${Math.round(s)} s` : `${s / 60} min`)
   return {
     notes, networks: NETWORKS.map(n => {
-      const text = postFor(d, n.post), bad: string[] = [], why = n.why ? ` (${t(...n.why)})` : '', tags = (d.description + d.tags).match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0
+      const text = postFor(d, n.post, n.post === 'short' ? n.hashtags : undefined), bad: string[] = [], why = n.why ? ` (${t(...n.why)})` : '', tags = text.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0
       if (n.shape === 'wide' && ratio <= 1 && end <= 180) bad.push(t('This shape and length are published as a Short.', 'Com esse formato e duração, ele é publicado como Short.'))
       else if (n.shape === 'wide' && ratio < 1.7) bad.push(t(`Made for 16:9, and this video is ${size}.`, `Feito para 16:9, e este vídeo tem ${size}.`))
       if (n.shape === 'tall' && ratio > 0.6) bad.push(t(`Made for vertical 9:16, and this video is ${size}.`, `Feito para vertical 9:16, e este vídeo tem ${size}.`))
@@ -207,7 +208,7 @@ export function checkPost(p: Project, lib: PostLibrary, d: Draft & { facts: Fact
       if (n.bytes && bytes > n.bytes) bad.push(t(`The file has ${(bytes / 1e6).toFixed(0)} MB, over ${n.bytes / 1e6} MB${why}.`, `O arquivo tem ${(bytes / 1e6).toFixed(0)} MB, acima de ${n.bytes / 1e6} MB${why}.`))
       if (n.title && count(d.title) > n.title) bad.push(t(`The title has ${count(d.title)} characters, over ${n.title}.`, `O título tem ${count(d.title)} caracteres, acima de ${n.title}.`))
       if (n.text && count(text) > n.text) bad.push(t(`The text has ${count(text)} characters, over ${n.text}.`, `O texto tem ${count(text)} caracteres, acima de ${n.text}.`))
-      if (n.hashtags && tags > n.hashtags) bad.push(t(`There are ${tags} hashtags. Over ${n.hashtags}, all of them are ignored.`, `São ${tags} hashtags. Acima de ${n.hashtags}, todas são ignoradas.`))
+      if (n.hashtags && tags > n.hashtags) bad.push(t(`There are ${tags} hashtags, and the limit is ${n.hashtags}.`, `São ${tags} hashtags, e o limite é ${n.hashtags}.`))
       return { id: n.id, name: n.name, ok: !bad.length, notes: bad, text, ...(n.title && { title: d.title }) }
     }),
   }
