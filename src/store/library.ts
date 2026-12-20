@@ -107,24 +107,38 @@ export async function importMedia(file: Blob, name: string, keepId?: string): Pr
   const id = keepId ?? uid('m'), asset: Asset = { id, type, cat: 'user', name: name.replace(/\.\w+$/, ''), heroes: [], tags: [], src: '', ...meta }
   const row: MediaRow = { id, asset, blob: file, thumb, strip, added: Date.now() }
   await db.saveMedia(row)
+  lent.delete(id)
   void navigator.storage?.persist?.()
   const a = register(row)
   useLibrary.setState(s => ({ user: [a, ...s.user.filter(x => x.id !== id)] }))
   return a
 }
+/* Pictures of a scene that is only being looked at. They can be drawn, but are not saved or listed until importMedia keeps them. */
+const lent = new Map<string, { users: number; ready: Promise<void> }>()
+export const isHere = (id: string) => userById.has(id) && !lent.has(id)
+export async function lendMedia(id: string, name: string, blob: Blob) {
+  if (isHere(id)) return
+  const l = lent.get(id) ?? { users: 0, ready: describe(blob, 'image').then(({ meta, thumb }) => { if (lent.has(id)) register({ id, asset: { id, type: 'image', cat: 'user', name, heroes: [], tags: [], src: '', ...meta }, blob, thumb, added: 0 }) }) }
+  l.users++; lent.set(id, l)
+  await l.ready.catch(e => { lent.delete(id); throw e })
+}
+export function takeBack(id: string) { const l = lent.get(id); if (l && !--l.users) { lent.delete(id); forget(id) } }
 /** Puts back media from a backup, with the details they already had. What is here stays as it is. Returns how many were new. */
 export async function adoptMedia(rows: MediaRow[]): Promise<number> {
   const fresh = new Set<string>()
-  for (const r of rows) if (!userById.has(r.id) && !fresh.has(r.id)) { await db.saveMedia(r); fresh.add(r.id) }
+  for (const r of rows) if (!isHere(r.id) && !fresh.has(r.id)) { await db.saveMedia(r); fresh.add(r.id) }
   // read back, so nothing depends on the backup file staying where it was
   const added = fresh.size ? (await db.media()).filter(r => fresh.has(r.id)).map(register) : []
   useLibrary.setState(s => ({ user: [...added, ...s.user] }))
   return added.length
 }
-export async function deleteMedia(id: string) {
-  await db.deleteMedia(id)
+function forget(id: string) {
   userById.delete(id); blobs.delete(id)
   for (const k of [id, `${id}/thumb`, `${id}/strip`]) { const u = urls.get(k); if (u) URL.revokeObjectURL(u); urls.delete(k) }
+}
+export async function deleteMedia(id: string) {
+  await db.deleteMedia(id)
+  forget(id)
   useLibrary.setState(s => ({ user: s.user.filter(a => a.id !== id) }))
 }
 export const usedMedia = (p: Project) => [...new Set(p.tracks.flatMap(t => t.clips).flatMap(c => (c.asset?.startsWith('user:') ? [c.asset.slice(5)] : [])))]
@@ -158,7 +172,7 @@ export async function unpackProject(file: Blob): Promise<unknown> {
   let at = start + 4 + n
   for (const m of media) {
     const part = file.slice(at, at + m.size, m.type); at += m.size
-    if (/^[\w-]+$/.test(m.id) && !userById.has(m.id)) await importMedia(new Blob([await part.arrayBuffer()], { type: m.type }), m.name, m.id)
+    if (/^[\w-]+$/.test(m.id) && !isHere(m.id)) await importMedia(new Blob([await part.arrayBuffer()], { type: m.type }), m.name, m.id)
   }
   return project
 }

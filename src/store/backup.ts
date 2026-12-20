@@ -9,6 +9,7 @@ import type { Project } from '../model/types'
 import { saveBrand, useBrand } from './brand'
 import { db, type ProjectRow } from './db'
 import { addProject, useEditor } from './editor'
+import { adoptScenes, scenesForBackup } from './scenes'
 import { adoptMedia, loadLibrary, packProject, unpackProject } from './library'
 
 type Folder = FileSystemDirectoryHandle & { queryPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>; requestPermission?(o: { mode: 'readwrite' }): Promise<PermissionState> }
@@ -161,10 +162,10 @@ export async function startBackup() {
 /* ---------- by hand ---------- */
 /** One project as a file, from the menus. */
 export async function saveCopy(p: Project) { await loadLibrary(); download(await packProject(p), fileName(p, 'starvault')); noteCopy(p.id) }
-/** Every project, every imported file and the channel brand. */
+/** Every project, every imported file, the scenes the person made and the channel brand. */
 export async function backupAll(): Promise<{ file: Blob; projects: number; media: number }> {
   const rows = await db.projects(), media = await db.media()
-  return { file: packBackup({ made: Date.now(), brand: useBrand.getState(), projects: rows.map(r => ({ project: r.project, cover: r.cover })), media }), projects: rows.length, media: media.length }
+  return { file: packBackup({ made: Date.now(), brand: useBrand.getState(), projects: rows.map(r => ({ project: r.project, cover: r.cover })), media, scenes: await scenesForBackup() }), projects: rows.length, media: media.length }
 }
 export async function saveEverything() {
   const b = await backupAll(), d = new Date(), name = `Starvault backup ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.starvault`
@@ -172,11 +173,11 @@ export async function saveEverything() {
   for (const r of await db.projects()) noteCopy(r.id)
   return { ...b, name }
 }
-export interface Restored { added: Project[]; same: number; media: number; failed: string[] }
+export interface Restored { added: Project[]; same: number; media: number; scenes: number; failed: string[] }
 /** Brings back a backup or project files. Nothing here is replaced: a project that changed since then comes as another one. */
 export async function restore(files: File[]): Promise<Restored> {
   await loadLibrary()
-  const out: Restored = { added: [], same: 0, media: 0, failed: [] }
+  const out: Restored = { added: [], same: 0, media: 0, scenes: 0, failed: [] }
   for (const f of files) {
     if (!(await isBackup(f))) { try { out.added.push(await addProject(await unpackProject(f))) } catch (e) { console.warn(f.name, e); out.failed.push(`${f.name} (${(e as Error).message})`) } continue }
     const b = await readBackup(f), room = await navigator.storage?.estimate?.().catch(() => null), size = b.media.reduce((n, m) => n + m.blob.size, 0)
@@ -190,6 +191,8 @@ export async function restore(files: File[]): Promise<Restored> {
         await db.saveProject({ id: p.id, project: p, cover: r.cover }); out.added.push(p)
       } catch (e) { console.warn('A project of the backup could not be read', e); out.failed.push(String((r.project as { name?: string } | null)?.name ?? '?')) }
     }
+    const s = await adoptScenes((b.scenes ?? []).map(x => x.file)); out.scenes += s.added
+    if (s.failed) out.failed.push(tr('scenes', 'cenas'))
     const brand = readBrand(b.brand)
     if (hasBrand(brand) && !hasBrand(useBrand.getState())) saveBrand(brand)
   }

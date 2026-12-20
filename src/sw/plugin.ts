@@ -9,8 +9,8 @@ import { OFFLINE } from './config.ts'
 import type { Build } from './rules'
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url))
-/** Kit files the first screen needs. The others are saved as they are used. */
-const FIRST = ['kit/manifest.json', 'kit/img/logo-starvault.webp', 'kit/img/art-open-beta-empty-arena.webp']
+/** Kit files the first screen needs, and the list of the gallery. The others are saved as they are used. */
+const FIRST = ['kit/manifest.json', 'kit/img/logo-starvault.webp', 'kit/img/art-open-beta-empty-arena.webp', 'gallery/index.json']
 export function listBuild(dist: string): Omit<Build, 'version'> {
   const shell: Build['shell'] = {}, kit: Build['kit'] = {}
   for (const f of readdirSync(dist, { recursive: true, withFileTypes: true })) {
@@ -18,7 +18,7 @@ export function listBuild(dist: string): Omit<Build, 'version'> {
     const full = join(f.parentPath, f.name), path = relative(dist, full).replaceAll('\\', '/')
     if (path.startsWith('mcp/') || /^(sw\.js|offline\.json|\.nojekyll)$/.test(path) || /\.(map|txt)$/.test(path)) continue
     const data = readFileSync(full), rev = createHash('sha256').update(data).digest('hex').slice(0, 16)
-    if (path.startsWith('kit/') && !FIRST.includes(path)) kit[path] = [rev, data.length]; else shell[path] = rev
+    if (/^(kit|gallery)\//.test(path) && !FIRST.includes(path)) kit[path] = [rev, data.length]; else shell[path] = rev
   }
   return { shell, kit }
 }

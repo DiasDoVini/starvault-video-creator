@@ -8,6 +8,7 @@ import type { ProjectRow } from '../store/db'
 import { useEditor } from '../store/editor'
 import { loadLibrary, useLibrary } from '../store/library'
 import { forgetSeen, isKept, keep, kitSpace, letGo, needs, update, useOffline, type Need } from '../store/offline'
+import { useScenes } from '../store/scenes'
 import { Dialog, Icon, IconButton, oops, toast } from './bits'
 import './backup.css'
 
@@ -23,6 +24,7 @@ const pick = async () => { try { if (await chooseFolder()) toast(tr('Your projec
 
 /** The section of the first screen. */
 export function Safety({ rows, onChange }: { rows: ProjectRow[] | null; onChange: () => void }) {
+  const scenes = useScenes(s => s.list.length)
   const { can, state, folder, last, why } = useBackup(), off = useOffline(), file = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [room, setRoom] = useState<{ used: number; left: number; safe: boolean } | null>(null), [kit, setKit] = useState(0)
   const measure = useCallback(async () => {
     const s = await navigator.storage?.estimate?.().catch(() => null), safe = await navigator.storage?.persisted?.().catch(() => false)
@@ -34,7 +36,7 @@ export function Safety({ rows, onChange }: { rows: ProjectRow[] | null; onChange
     if (!list.length) return
     setBusy(true)
     try {
-      const r = await restore(list), n = r.added.length, parts = [n === 1 ? tr('1 project added', '1 projeto adicionado') : tr(`${n} projects added`, `${n} projetos adicionados`), r.same ? tr(`${r.same} already here`, `${r.same} já ${r.same === 1 ? 'estava' : 'estavam'} aqui`) : '', r.failed.length ? tr(`could not read: ${r.failed.join(', ')}`, `não deu para ler: ${r.failed.join(', ')}`) : ''].filter(Boolean)
+      const r = await restore(list), n = r.added.length, parts = [n === 1 ? tr('1 project added', '1 projeto adicionado') : tr(`${n} projects added`, `${n} projetos adicionados`), r.same ? tr(`${r.same} already here`, `${r.same} já ${r.same === 1 ? 'estava' : 'estavam'} aqui`) : '', r.scenes ? (r.scenes === 1 ? tr('1 scene added', '1 cena adicionada') : tr(`${r.scenes} scenes added`, `${r.scenes} cenas adicionadas`)) : '', r.failed.length ? tr(`could not read: ${r.failed.join(', ')}`, `não deu para ler: ${r.failed.join(', ')}`) : ''].filter(Boolean)
       toast(parts.join('. '), { bad: !!r.failed.length }); onChange()
     } catch (e) { oops(new Error(tr('The backup was not opened: ', 'O backup não foi aberto: ') + (e as Error).message)) }
     setBusy(false)
@@ -52,8 +54,8 @@ export function Safety({ rows, onChange }: { rows: ProjectRow[] | null; onChange
                 <button type="button" className="link" onClick={pick}>{tr('Change folder', 'Trocar pasta')}</button><button type="button" className="link" onClick={() => stopCopies().then(() => toast(tr('Copies stopped. The files in the folder stay there.', 'Cópias paradas. Os arquivos da pasta continuam lá.'))).catch(oops)}>{tr('Stop', 'Parar')}</button></div></>}
       </article>
       <article><h3><Icon name="download" size={22} />{tr('One file with everything', 'Um arquivo com tudo')}</h3>
-        <p>{tr('Projects, imported files and your channel brand. Open it on another computer or phone to go on from there. It only adds: nothing here is replaced.', 'Projetos, arquivos importados e a marca do canal. Abra em outro computador ou celular para continuar de lá. Ele só adiciona: nada daqui é substituído.')}</p>
-        <div className="row"><button type="button" className="btn" disabled={busy || !rows?.length} onClick={all}>{tr('Back up everything', 'Fazer backup de tudo')}</button><button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>{tr('Bring back a backup', 'Restaurar um backup')}</button></div>
+        <p>{tr('Projects, imported files, your scenes and your channel brand. Open it on another computer or phone to go on from there. It only adds: nothing here is replaced.', 'Projetos, arquivos importados, suas cenas e a marca do canal. Abra em outro computador ou celular para continuar de lá. Ele só adiciona: nada daqui é substituído.')}</p>
+        <div className="row"><button type="button" className="btn" disabled={busy || !(rows?.length || scenes)} onClick={all}>{tr('Back up everything', 'Fazer backup de tudo')}</button><button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>{tr('Bring back a backup', 'Restaurar um backup')}</button></div>
         <input ref={file} type="file" multiple hidden accept=".starvault,application/octet-stream" onChange={e => { void back([...(e.target.files ?? [])]); e.target.value = '' }} />
       </article>
       <article><h3><Icon name="badge" size={22} />{tr('Without internet', 'Sem internet')}</h3>

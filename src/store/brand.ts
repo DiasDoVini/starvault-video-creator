@@ -14,6 +14,8 @@ addEventListener('storage', e => { if (e.key === KEY) useBrand.setState(load()) 
 
 /** The brand with a logo that is really here. The picture could have been erased with the browser data. */
 const usable = (b: Brand) => { const a = getAsset(b.logo || undefined); return { brand: { ...b, logo: a ? b.logo : '' }, ratio: a?.w && a.h ? a.w / a.h : 1 } }
+/** The brand to draw with now, for scenes people made. */
+export const brandNow = () => usable(useBrand.getState())
 /** What the brand adds to the params of a new scene. Needs the library loaded. */
 export const sceneBrand = (scene: string, b: Brand = useBrand.getState()) => { const x = usable(b); return brandParams(x.brand, scene, x.ratio) }
 /** Gives the brand to the scenes already in a project. Returns their groups. */

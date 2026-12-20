@@ -44,12 +44,12 @@ export const worked = (since: number) => (since > 0 ? Math.min(since, 30e3) / 10
 export const BACKUP = 'SVBACK1\n'
 interface Part { size: number; type: string }
 export interface BackupMedia { id: string; asset: Asset; added: number; blob: Blob; thumb?: Blob; strip?: Blob }
-export interface Backup { made: number; brand: unknown; projects: { project: unknown; cover?: Blob }[]; media: BackupMedia[] }
+export interface Backup { made: number; brand: unknown; projects: { project: unknown; cover?: Blob }[]; media: BackupMedia[]; /** Scenes the person made, each one a whole .starscene file. */ scenes?: { file: Blob; cover?: Blob }[] }
 const part = (b?: Blob): Part | undefined => b && { size: b.size, type: b.type }
 /** Only the index is written in memory. The media are pieces that the browser reads from disk when the file is saved. */
 export function packBackup(b: Backup): Blob {
   const blobs: Blob[] = [], put = (x?: Blob) => { if (x) blobs.push(x); return part(x) }
-  const index = { v: 1, made: b.made, brand: b.brand, projects: b.projects.map(p => ({ project: p.project, cover: put(p.cover) })), media: b.media.map(m => ({ id: m.id, asset: { ...m.asset, src: '', thumb: undefined, strip: undefined }, added: m.added, blob: put(m.blob), thumb: put(m.thumb), strip: put(m.strip) })) }
+  const index = { v: 1, made: b.made, brand: b.brand, projects: b.projects.map(p => ({ project: p.project, cover: put(p.cover) })), media: b.media.map(m => ({ id: m.id, asset: { ...m.asset, src: '', thumb: undefined, strip: undefined }, added: m.added, blob: put(m.blob), thumb: put(m.thumb), strip: put(m.strip) })), ...(b.scenes?.length && { scenes: b.scenes.map(s => ({ file: put(s.file), cover: put(s.cover) })) }) }
   const head = new TextEncoder().encode(JSON.stringify(index)), len = new DataView(new ArrayBuffer(4)); len.setUint32(0, head.length)
   return new Blob([BACKUP, len.buffer, head, ...blobs], { type: 'application/octet-stream' })
 }
@@ -80,5 +80,6 @@ export async function readBackup(file: Blob): Promise<Backup> {
     const blob = take(m.blob), thumb = take(m.thumb), strip = take(m.strip), id = String(m.id), asset = /^[\w-]{1,64}$/.test(id) ? readAsset(id, m.asset) : null
     return blob && asset ? [{ id, asset, added: num(m.added, 1e14) ?? 0, blob, thumb, strip }] : []
   })
-  return { made: num(index.made, 1e14) ?? 0, brand: index.brand, projects, media }
+  const scenes = rows(index.scenes).slice(0, 2000).flatMap(s => { const file = take(s.file), cover = take(s.cover); return file ? [{ file, cover }] : [] })
+  return { made: num(index.made, 1e14) ?? 0, brand: index.brand, projects, media, scenes }
 }

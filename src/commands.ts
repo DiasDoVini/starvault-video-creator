@@ -23,6 +23,7 @@ import { brandProject, saveBrand, sceneBrand, useBrand } from './store/brand'
 import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
 import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
+import { applyMine, isMine, mineForAgents, readyMine, saveFromAgent } from './store/scenes'
 import { addVideo, calculatorBuilds, makeVideo } from './store/videos'
 import { animOptions } from './model/outputs'
 
@@ -134,7 +135,7 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
     return t.id
   },
   remove_track: (p, q) => { const i = p.tracks.findIndex(t => t.id === q.id); if (i < 0) throw new Error(`No track with id "${q.id}"`); p.tracks.splice(i, 1); if (!p.tracks.length) p.tracks.push(newTrack('visual', 'V1')); return true },
-  apply_template: (p, q) => { const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, { ...(q.brand !== false && sceneBrand(String(q.template))), ...q.params }, q.duration) },
+  apply_template: (p, q) => { if (isMine(q.template)) return applyMine(p, q as { template: string }); const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, { ...(q.brand !== false && sceneBrand(String(q.template))), ...q.params }, q.duration) },
   apply_brand: p => brandProject(p).length,
   fill_slot: (p, q) => {
     const { clip } = need(p, q.id), a = getAsset(q.asset)
@@ -205,7 +206,8 @@ const beatList = (l: { t: number; strong: boolean }[], q: P) => { const from = N
 const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   status: () => { const s = useEditor.getState(); return { app: 'Starvault Video Creator', project: s.project && { id: s.project.id, name: s.project.name, kind: s.project.kind, duration: round(projectDuration(s.project)) }, playhead: round(usePlayback.getState().t), selection: s.selection, saved: s.save, kitAssets: useLibrary.getState().kit.length, importedMedia: useLibrary.getState().user.length } },
   list_formats: () => FORMATS.map(({ id, name, w, h, kind, use }) => ({ id, name, width: w, height: h, kind, use })),
-  list_templates: () => TEMPLATES.map(t => ({ id: t.id, name: t.name, about: t.about, for: t.for, duration: t.dur, params: t.params.map(p => ({ key: p.key, what: p.name, type: p.type, default: p.def, ...(p.options && { options: p.options.map(o => o[0]) }) })) })),
+  list_templates: async () => [...TEMPLATES.map(t => ({ id: t.id, name: t.name, about: t.about, for: t.for, duration: t.dur, params: t.params.map(p => ({ key: p.key, what: p.name, type: p.type, default: p.def, ...(p.options && { options: p.options.map(o => o[0]) }) })) })), ...(await mineForAgents())],
+  save_scene: saveFromAgent,
   list_videos: () => VIDEOS.map(v => ({ id: v.id, name: v.name, about: v.about, startsWith: v.samples ? 'official clips' : 'empty places', values: v.fields.map(f => ({ key: f.key, what: f.name, type: f.type, default: f.def, ...(f.opt && { optional: true }), ...(f.type === 'subject' && { write: 'hero:<id> or item:<id>' }), ...(f.options && { options: f.options.map(o => o[0]) }) })) })),
   make_video: async q => {
     const o = { values: q.values ?? {}, lang: q.lang === 'pt' ? 'pt' as const : 'en' as const, samples: typeof q.samples === 'boolean' ? q.samples : undefined, music: q.music !== false }
@@ -265,6 +267,7 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   get_clip: q => { const p = current(), { clip, track } = need(p, q.id); return { track: track.id, ...(round(clip) as P) } },
   ...Object.fromEntries(Object.entries(OPS).map(([name, fn]) => [name, async (q: P) => {
     if (onBeat(name, q)) await ready(current())
+    if (name === 'apply_template') await readyMine(q.template)
     const r = change(p => fn(p, q)), p = current(), ids = [r].flat().filter((x): x is string => typeof x === 'string' && !!findClip(p, x))
     if (name === 'add_clip' || name === 'apply_template' || name === 'add_arrow') select(ids)
     return ids.length ? { clips: ids.map(id => { const f = findClip(p, id)!; return { track: f.track.id, ...compactClip(f.clip, p) } }) } : { ok: true, result: r, duration: round(projectDuration(p)) }
@@ -272,6 +275,7 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   edit: async q => {
     if (!Array.isArray(q.ops) || !q.ops.length) throw new Error('ops must be a list')
     if (q.ops.some((o: P) => onBeat(o.op, o))) await hearSteps(current(), q.ops)
+    for (const o of q.ops as P[]) if (o.op === 'apply_template') await readyMine(o.template)
     const refs: Record<string, string> = {}, swap = (v: unknown): unknown => (typeof v === 'string' && v.startsWith('$') ? refs[v.slice(1)] ?? v : Array.isArray(v) ? v.map(swap) : v)
     // all or nothing: a failing step throws inside the recipe, so the project never changes
     const results = change(p => q.ops.map((raw: P, i: number) => {
