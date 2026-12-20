@@ -1,4 +1,5 @@
 // Every action an agent can take. The MCP server, window.starvault and parts of the interface all call run().
+import { addArrow, buildBoard, listBoards } from './board-commands'
 import { exportVideo, fileName, renderStill, type ExportOptions } from './engine/export'
 import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
@@ -25,7 +26,7 @@ const round = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 1
 export function compactClip(c: Clip, p: Project) {
   const d = newClip(c.type, p) as unknown as P, out: P = { id: c.id, type: c.type, name: c.name, start: c.start, duration: c.duration, end: clipEnd(c) }
   for (const [k, v] of Object.entries(c)) {
-    if (k in out || k === 'tpl') continue
+    if (k in out || k === 'tpl' || k === 'board') continue
     if (['x', 'y', 'w', 'h'].includes(k) ? c.type !== 'audio' : JSON.stringify(v) !== JSON.stringify(d[k])) out[k] = v
   }
   return round(out) as P
@@ -99,6 +100,8 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
   remove_track: (p, q) => { const i = p.tracks.findIndex(t => t.id === q.id); if (i < 0) throw new Error(`No track with id "${q.id}"`); p.tracks.splice(i, 1); if (!p.tracks.length) p.tracks.push(newTrack('visual', 'V1')); return true },
   apply_template: (p, q) => { const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, { ...(q.brand !== false && sceneBrand(String(q.template))), ...q.params }, q.duration) },
   apply_brand: p => brandProject(p).length,
+  add_arrow: addArrow,
+  build_board: buildBoard,
   set_project: (p, q) => {
     if (q.name) p.name = String(q.name).slice(0, 120)
     if (isColor(q.background) && q.background) p.background = q.background
@@ -169,10 +172,11 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
     return { id: p.id, name: p.name, textsChanged: changed, leftToTranslate: left, note: 'Texts the person wrote are not translated. Open the copy with open_project and change each text in leftToTranslate with update_clip' }
   },
   get_project: () => describe(current()),
+  get_board: () => round(listBoards(current())),
   get_clip: q => { const p = current(), { clip, track } = need(p, q.id); return { track: track.id, ...(round(clip) as P) } },
   ...Object.fromEntries(Object.entries(OPS).map(([name, fn]) => [name, (q: P) => {
     const r = change(p => fn(p, q)), p = current(), ids = [r].flat().filter((x): x is string => typeof x === 'string' && !!findClip(p, x))
-    if (name === 'add_clip' || name === 'apply_template') select(ids)
+    if (name === 'add_clip' || name === 'apply_template' || name === 'add_arrow') select(ids)
     return ids.length ? { clips: ids.map(id => { const f = findClip(p, id)!; return { track: f.track.id, ...compactClip(f.clip, p) } }) } : { ok: true, result: r, duration: round(projectDuration(p)) }
   }])),
   edit: q => {

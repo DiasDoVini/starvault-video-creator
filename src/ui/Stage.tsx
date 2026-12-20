@@ -4,8 +4,11 @@ import { download, fileName, renderStill } from '../engine/export'
 import { player } from '../engine/player'
 import { tr } from '../i18n'
 import { findClip, fmtTime, projectDuration, setAnimated, valueAt } from '../model/ops'
+import { distance } from '../model/route'
 import type { Clip, Project } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
+import { DrawLayer, RouteHandles, useDraw } from './Route'
+import { BoardLayer, useTactics } from './Tactics'
 import { FloatTools, SeveralBar, ViewTools, useViewInput } from './ViewTools'
 import { drag, pickClip, shift, touch } from './act'
 import { around, boxOf, caught, mates, turn, type Area, type Box } from './arrange'
@@ -21,6 +24,7 @@ function open(c: Clip) {
 }
 
 export function Stage() {
+  const board = useTactics(s => !!s.group), draw = useDraw(s => s.on)
   const p = useEditor(s => s.project)!, guides = useEditor(s => s.guides), wrap = useRef<HTMLDivElement>(null), view = useView(), { room } = view, fingers = useTouch(), moved = useRef(false), outside = useRef<(e: React.PointerEvent) => void>(undefined)
   const canvas = useCallback((el: HTMLCanvasElement | null) => player.attach(el), [])
   useEffect(() => {
@@ -34,8 +38,8 @@ export function Stage() {
   /** The middle button, or any button while the space bar is held, moves the view wherever it is pressed. */
   const grip = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('.view-float, .several-bar') || !(e.button === 1 || (view.hand && e.button === 0))) return; e.preventDefault(); e.stopPropagation(); moved.current = true; pan(e) }
   return <section className="stage" aria-label={tr('Preview', 'Prévia')}>
-    <div className={`stage-area ${view.hand ? 'hand' : ''}`} ref={wrap} onPointerDownCapture={grip} onMouseDown={e => { if (e.button === 1) e.preventDefault() }} onPointerDown={e => { if (e.target === e.currentTarget) outside.current?.(e) }}>
-      <div className="screen" style={{ width: w, height: h, marginLeft: view.x - w / 2, marginTop: view.y - h / 2 }}><canvas ref={canvas} />{guides && <Guides p={p} />}<Overlay p={p} k={k} outside={outside} /></div>
+    <div className={`stage-area ${view.hand ? 'hand' : ''}`} ref={wrap} onPointerDownCapture={grip} onMouseDown={e => { if (e.button === 1) e.preventDefault() }} onPointerDown={e => { if (e.target === e.currentTarget && !board && !draw) outside.current?.(e) }}>
+      <div className="screen" style={{ width: w, height: h, marginLeft: view.x - w / 2, marginTop: view.y - h / 2 }}><canvas ref={canvas} />{guides && <Guides p={p} />}{board ? <BoardLayer p={p} k={k} /> : draw ? <DrawLayer k={k} /> : <Overlay p={p} k={k} outside={outside} />}</div>
       {!wide && <FloatTools scale={k} fingers={fingers} />}<SeveralBar />
     </div>
     <Transport p={p} tools={wide && <ViewTools scale={k} />} />
@@ -54,7 +58,7 @@ function Overlay({ p, k, outside }: { p: Project; k: number; outside: RefObject<
   const live = t < 0 ? [] : activeItems(p, at).filter(i => !p.tracks.find(x => x.clips.includes(i.clip))?.locked)
   const point = (e: { clientX: number; clientY: number }) => { const r = root.current!.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k] }
   const hit = (x: number, y: number) => {
-    const inside = (i: (typeof live)[number]) => { const b = boxOf(i.clip, i.lt), [dx, dy] = turn(x - b.x, y - b.y, -b.r), min = 8 / k; return Math.abs(dx) <= Math.max(min, b.w / 2) && Math.abs(dy) <= Math.max(min, b.h / 2) }
+    const inside = (i: (typeof live)[number]) => { const b = boxOf(i.clip, i.lt), [dx, dy] = turn(x - b.x, y - b.y, -b.r), min = 8 / k; if (i.clip.shape?.kind === 'route') return distance(i.clip, (dx / b.s) * (i.clip.flipH ? -1 : 1), dy / b.s) * b.s < Math.max((i.clip.shape.strokeWidth * b.s) / 2, (fingerTouch ? 16 : 8) / k); return Math.abs(dx) <= Math.max(min, b.w / 2) && Math.abs(dy) <= Math.max(min, b.h / 2) }
     const all = live.filter(inside).reverse()
     return all.find(i => selection.includes(i.clip.id) && i === all.find(a => selection.includes(a.clip.id)) && selection.length < 2 && all.indexOf(i) === 0)?.clip ?? all[0]?.clip
   }
@@ -184,7 +188,8 @@ function Overlay({ p, k, outside }: { p: Project; k: number; outside: RefObject<
   return <div className="overlay" ref={root} onPointerDown={e => down(e)} onPointerMove={e => { if (e.buttons || e.pointerType !== 'mouse') return; const [x, y] = point(e); setOver(hit(x, y)?.id ?? null) }} onPointerLeave={() => setOver(null)}
     onDoubleClick={e => { if (multi) return; const [x, y] = point(e), c = hit(x, y); if (c) open(c) }} style={{ cursor: over ? 'move' : 'default' }}>
     {tip && <div className="hover-box" style={css(boxOf(tip.clip, tip.lt))} />}
-    {items.map((i, n) => <div key={i.clip.id} className={`sel-box ${one ? '' : 'part'}`} style={css(boxes[n])}>
+    {one?.clip.shape?.kind === 'route' && <RouteHandles clip={one.clip} box={boxes[0]} k={k} point={point} />}
+    {items.map((i, n) => one?.clip.shape?.kind === 'route' ? null : <div key={i.clip.id} className={`sel-box ${one ? '' : 'part'}`} style={css(boxes[n])}>
       {one && <>{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => <i key={`${x}${y}`} className="h corner" style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%`, cursor: x * y > 0 ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={e => scaleFrom(e, boxes[0].x, boxes[0].y)} />)}
         {([[1, 0], [-1, 0], ...(one.clip.type === 'text' ? [] : [[0, 1], [0, -1]])] as number[][]).filter(([x]) => sides[x ? 0 : 1]).map(([x, y]) => <i key={`s${x}${y}`} className={`h ${x ? 'vert' : 'horz'}`} style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%` }} onPointerDown={e => side(e, x, y)} />)}
         <i className="h turn" onPointerDown={rotate} /></>}</div>)}

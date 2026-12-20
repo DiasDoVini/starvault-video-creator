@@ -6,9 +6,12 @@ import { ANIMS, BLENDS, FONTS, FORMATS, SHAPES, TRANSITIONS, hadId, isItem, type
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
 import { TEMPLATES, updateScene } from '../model/templates'
 import { getAsset, refOf, useLibrary } from '../store/library'
+import { toRoute } from '../model/route'
 import { Align } from './Align'
 import { addText } from './Library'
 import { DuckRange } from './Record'
+import { RouteFields } from './Route'
+import { openBoard } from './Tactics'
 import { duplicate, remove, shift, srcDur } from './act'
 import { Check, Color, Dialog, Icon, IconButton, Num, Pick, Range, Section } from './bits'
 
@@ -18,7 +21,7 @@ const L = {
   transitions: (): Opt<(typeof TRANSITIONS)[number]> => [['none', tr('None', 'Nenhuma')], ['fade', tr('Crossfade', 'Fusão')], ['slide', tr('Slide', 'Deslizar')], ['push', tr('Push', 'Empurrar')], ['wipe', tr('Slash', 'Corte diagonal')], ['diamond', tr('Diamond', 'Losango')], ['zoom', 'Zoom'], ['glitch', 'Glitch'], ['flash', 'Flash'], ['clash', tr('Order vs Chaos', 'Ordem x Caos')]],
   eases: (): Opt<Ease> => [['inout', tr('Smooth', 'Suave')], ['linear', 'Linear'], ['in', tr('Speed up', 'Acelerar')], ['out', tr('Slow down', 'Desacelerar')], ['back', tr('Overshoot', 'Passar do ponto')], ['hold', tr('Hold', 'Segurar')]],
   blends: (): Opt<(typeof BLENDS)[number]> => [['source-over', 'Normal'], ['screen', tr('Screen', 'Tela')], ['lighter', tr('Add', 'Adicionar')], ['multiply', tr('Multiply', 'Multiplicar')], ['overlay', tr('Overlay', 'Sobrepor')], ['soft-light', tr('Soft light', 'Luz suave')], ['color-dodge', tr('Dodge', 'Subexposição de cores')]],
-  shapes: (): Opt<(typeof SHAPES)[number]> => [['slant', tr('Slanted bar', 'Faixa inclinada')], ['rect', tr('Rectangle', 'Retângulo')], ['ellipse', tr('Ellipse', 'Elipse')], ['diamond', tr('Diamond', 'Losango')], ['notch', tr('Notched card', 'Cartão recortado')], ['hex', tr('Hexagon', 'Hexágono')], ['line', tr('Line', 'Linha')]],
+  shapes: (): Opt<(typeof SHAPES)[number]> => [['slant', tr('Slanted bar', 'Faixa inclinada')], ['rect', tr('Rectangle', 'Retângulo')], ['ellipse', tr('Ellipse', 'Elipse')], ['diamond', tr('Diamond', 'Losango')], ['notch', tr('Notched card', 'Cartão recortado')], ['hex', tr('Hexagon', 'Hexágono')], ['line', tr('Line', 'Linha')], ['route', tr('Arrow or route', 'Seta ou rota')]],
 }
 
 export function Inspector() {
@@ -77,6 +80,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
   return <>
     <header className="insp-head"><h2>{one ? (c.type === 'text' ? tr('Text', 'Texto') : c.name) : tr(`${clips.length} items`, `${clips.length} itens`)}</h2><IconButton icon="copy" label={tr('Duplicate', 'Duplicar')} onClick={duplicate} /><IconButton icon="trash" label={tr('Delete', 'Excluir')} onClick={() => remove()} /></header>
     {scene.length > 1 && <div className="scene-bar"><Icon name="group" size={16} /><span>{c.tpl ? tr('Part of a scene', 'Parte de uma cena') : tr('Part of a group', 'Parte de um grupo')}</span>{clips.length < scene.length && <button type="button" className="link" onClick={() => select(scene.map(x => x.id))}>{tr('Select all', 'Selecionar tudo')}</button>}<button type="button" className="link" onClick={() => edit(d => { for (const x of d.tracks.flatMap(t => t.clips)) if (x.group === c.group) delete x.group })} hidden={!one}>{tr('Ungroup', 'Desagrupar')}</button></div>}
+    {scene.some(x => x.board) && <div className="section-in"><button type="button" className="btn primary" onClick={() => openBoard(c.group)}>{tr('Edit the board', 'Editar a prancheta')}</button></div>}
     {scene.length > 1 && !one && <><SceneChoices list={scene} /><SceneText p={p} list={scene} /></>}
     {!one && <Align p={p} ids={ids} />}
     {one && a?.item && <ItemInfo a={a} />}
@@ -100,11 +104,12 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
       {c.text!.bgShape !== 'none' && <><Color label={tr('Background color', 'Cor do fundo')} value={c.text!.bg} onChange={v => set(x => { x.text!.bg = v }, 'tbg')} {...end} /><Num label={tr('Padding', 'Margem interna')} unit="px" value={c.text!.bgPad} min={0} max={500} onChange={v => set(x => { x.text!.bgPad = v }, 'tbp')} {...end} /><Check label={tr('One background per line', 'Um fundo por linha')} value={c.text!.perLine} onChange={v => set(x => { x.text!.perLine = v })} /></>}
     </Section>}
     {all('shape') && <Section title={tr('Shape', 'Forma')}>
-      <Pick label={tr('Kind', 'Tipo')} value={c.shape!.kind} options={L.shapes()} onChange={v => set(x => { x.shape!.kind = v })} />
+      <Pick label={tr('Kind', 'Tipo')} value={c.shape!.kind} options={L.shapes()} onChange={v => set(x => { if (v === 'route') toRoute(x.shape!); else x.shape!.kind = v })} />
+      {c.shape!.kind === 'route' ? <RouteFields c={c} video={video} set={set} /> : <>
       <Color label={tr('Fill', 'Preenchimento')} value={c.shape!.fill} none onChange={v => set(x => { x.shape!.fill = v }, 'sf')} {...end} />
       <Color label={tr('Second color (gradient)', 'Segunda cor (degradê)')} value={c.shape!.fill2} none onChange={v => set(x => { x.shape!.fill2 = v }, 'sf2')} {...end} />
       <Num label={tr('Outline', 'Contorno')} unit="px" value={c.shape!.strokeWidth} min={0} max={500} onChange={v => set(x => { x.shape!.strokeWidth = v; if (v && !x.shape!.stroke) x.shape!.stroke = '#ffffff' }, 'ssw')} {...end} />
-      {c.shape!.strokeWidth > 0 && <Color label={tr('Outline color', 'Cor do contorno')} value={c.shape!.stroke} none onChange={v => set(x => { x.shape!.stroke = v }, 'ss')} {...end} />}
+      {c.shape!.strokeWidth > 0 && <Color label={tr('Outline color', 'Cor do contorno')} value={c.shape!.stroke} none onChange={v => set(x => { x.shape!.stroke = v }, 'ss')} {...end} />}</>}
     </Section>}
 
     {visual && <Section title={tr('Position and size', 'Posição e tamanho')}>

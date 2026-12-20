@@ -2,6 +2,7 @@
 import { EASES, clipEnd, valueAt } from '../model/ops'
 import type { Anim, Clip, Project, ShapeStyle, TextStyle } from '../model/types'
 import { filterFrame } from './filters'
+import { drawRoute } from './route'
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export interface Frame { img: CanvasImageSource; w: number; h: number }
@@ -147,6 +148,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   }
   const body = () => {
     if (c.type === 'text') drawText(ctx, c)
+    else if (c.shape?.kind === 'route') drawRoute(ctx, c, motion ? lt : Infinity, scaleOf(ctx))
     else if (c.type === 'shape') drawShape(ctx, c)
     else if (frame) drawMedia(ctx, c, frame)
   }

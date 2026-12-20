@@ -10,6 +10,8 @@ import { samples as sampleWords } from '../model/variants'
 import { isLogo, sceneBrand, useBrand } from '../store/brand'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
+import { startDrawing } from './Route'
+import { openBoard } from './Tactics'
 import { Icon, IconButton, oops, toast } from './bits'
 import { isPhone, usePhone } from './screen'
 
@@ -134,9 +136,11 @@ export function Library() {
       {!query && CATS[tab] && <div className="chips">{CATS[tab]!.map(([id, en, pt], i) => <button type="button" key={id} aria-pressed={cat ? cat === id : tab !== 'clips' && !hero && i === 0} onClick={() => setCat(cat === id ? '' : id)}>{tr(en, pt)}</button>)}</div>}
       {!query && items && <div className="chips kinds" role="group" aria-label={tr('Item type', 'Tipo de item')}>{ITEM_KINDS.map(([id, pt]) => <button type="button" key={id} className={id} aria-pressed={kind === id} onClick={() => setKind(kind === id ? '' : id)}>{tr(id, pt)}</button>)}</div>}
       <div className="lib-scroll">
+        {!query && tab === 'scenes' && <button type="button" className="board-card" onClick={() => openBoard()}><img src={kit.find(a => a.id === 'map-top')?.thumb} alt="" /><span><strong>{tr('Tactical board', 'Prancheta tática')}</strong><small>{tr('Explain a play on the map, step by step', 'Explique uma jogada no mapa, etapa por etapa')}</small></span></button>}
         {!query && tab === 'scenes' && <ul className={`scene-list ${tall ? 'tall' : ''}`}>{scenes.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => addTemplate(t.id)}><TemplateThumb id={t.id} tall={tall} /><strong>{nameOf(t)}</strong></button></li>)}</ul>}
         {!query && tab === 'text' && <><div className="text-list">{TEXTS.map(t => <button type="button" key={t.en} onClick={() => addText({ ...t.style, text: tr(t.en, t.pt) })}><TextSample style={t.style} text={tr(t.en, t.pt)} /></button>)}</div>
-          <h3>{tr('Shapes', 'Formas')}</h3><div className="shape-list">{SHAPES.map(k => <button type="button" key={k} aria-label={k} title={k} onClick={() => project && place({ type: 'shape', name: k, w: Math.min(project.width, project.height) * (k === 'slant' || k === 'line' ? 0.6 : 0.4), h: Math.min(project.width, project.height) * (k === 'line' ? 0.01 : k === 'slant' ? 0.14 : 0.4), shape: { kind: k, fill: '#7a2bff' } })}><i className={`shape-${k}`} /></button>)}</div></>}
+          <h3>{tr('Shapes', 'Formas')}</h3><div className="shape-list">{SHAPES.map(k => <button type="button" key={k} aria-label={k} title={k} onClick={() => project && place({ type: 'shape', name: k, w: Math.min(project.width, project.height) * (k === 'slant' || k === 'line' ? 0.6 : 0.4), h: Math.min(project.width, project.height) * (k === 'line' ? 0.01 : k === 'slant' ? 0.14 : 0.4), shape: k === 'route' ? { kind: k, fill: '#ffc53d', stroke: '#0b0718', strokeWidth: Math.min(project.width, project.height) * 0.014 } : { kind: k, fill: '#7a2bff' } })}><i className={`shape-${k}`} /></button>)}</div>
+          <button type="button" className="btn small draw-arrow" onClick={startDrawing}><Icon name="route" size={16} />{tr('Draw an arrow by hand', 'Desenhar uma seta à mão')}</button></>}
         {tab === 'mine' && !query && <div className="import"><button type="button" className="btn primary" onClick={() => picker.current?.click()}><Icon name="plus" size={17} />{tr('Import files', 'Importar arquivos')}</button><p className="hint">{phone ? tr('Videos, images, sounds and .srt captions from this device.', 'Vídeos, imagens, sons e legendas .srt deste aparelho.') : tr('Videos, images, sounds and .srt captions. You can also drop them anywhere in the editor.', 'Vídeos, imagens, sons e legendas .srt. Você também pode soltar os arquivos em qualquer lugar do editor.')}</p>
           <input ref={picker} type="file" multiple hidden accept="video/*,image/*,audio/*,.mkv,.srt" onChange={e => { void importFiles([...(e.target.files ?? [])]); e.target.value = '' }} /></div>}
         {(query || !['scenes', 'text'].includes(tab)) && (list.length ? <ul className={`assets ${tab === 'sounds' && !query ? 'rows' : ''}`}>{list.slice(0, 240).map(a => <AssetCard key={refOf(a)} a={a} />)}</ul>
