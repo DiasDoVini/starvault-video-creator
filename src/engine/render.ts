@@ -5,6 +5,7 @@ import { keyFrame } from './chroma'
 import { filterFrame } from './filters'
 import { drawRoute } from './route'
 import { cutOut, maskPath, type Cut } from './mask'
+import { COUNTDOWN } from '../model/scene-tournament'
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export interface Frame { img: CanvasImageSource; w: number; h: number }
@@ -56,6 +57,8 @@ export function shapePath(ctx: Ctx, kind: ShapeStyle['kind'], x: number, y: numb
   else { ctx.beginPath(); ctx.rect(x, y, w, h) }
 }
 
+/** 65.2 seconds are 01:06, so the last second shows 00:01. */
+export function timeLeft(s: number) { const n = Math.max(0, Math.ceil(s - 1e-3)), two = (v: number) => String(v).padStart(2, '0'); return `${n >= 3600 ? `${Math.floor(n / 3600)}:` : ''}${two(Math.floor(n / 60) % 60)}:${two(n % 60)}` }
 export interface TextLayout { lines: { text: string; w: number }[]; w: number; h: number; lh: number }
 export function layoutText(ctx: Ctx, s: TextStyle, maxW: number): TextLayout {
   ctx.font = fontOf(s)
@@ -157,7 +160,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   }
   const body = () => {
     if (cut) drawCut(ctx, c, cut)
-    else if (c.type === 'text') drawText(ctx, c)
+    else if (c.type === 'text') drawText(ctx, c.text!.text.includes(COUNTDOWN) ? { ...c, text: { ...c.text!, text: c.text!.text.replaceAll(COUNTDOWN, timeLeft(c.duration - lt)) } } : c)
     else if (c.shape?.kind === 'route') drawRoute(ctx, c, motion ? lt : Infinity, scaleOf(ctx))
     else if (c.type === 'shape') drawShape(ctx, c)
     else if (frame) drawMedia(ctx, c, frame)

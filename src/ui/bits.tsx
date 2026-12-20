@@ -71,7 +71,7 @@ export function Num({ label, value, onChange, onEnd, step = 1, min = -Infinity, 
 }
 export const Range = ({ label, value, onChange, onEnd, min = 0, max = 1, step = 0.01, show, after }: { label: string; value: number; onChange: (v: number) => void; onEnd?: () => void; min?: number; max?: number; step?: number; show?: (v: number) => string; after?: ReactNode }) =>
   <label className="field range"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} style={{ ['--fill' as string]: `${((value - min) / (max - min)) * 100}%` }} onChange={e => onChange(+e.target.value)} onPointerUp={onEnd} onKeyUp={onEnd} /><output>{show ? show(value) : `${Math.round(value * 100)}%`}</output>{after}</label>
-export const Pick = <T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) =>
+export const Pick = <T extends string>({ label, value, options, onChange }: { label: ReactNode; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) =>
   <label className="field"><span>{label}</span><select value={value} onChange={e => onChange(e.target.value as T)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
 export const Check = ({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) =>
   <label className="check"><input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} /><span>{label}</span></label>

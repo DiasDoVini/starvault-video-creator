@@ -2,6 +2,7 @@ import { defaultFilters, defaultShape, defaultText, insertClip, newClip, uid } f
 import { LOGO_SLOT, isBrandKey, keepBrand, logoSpot, paint } from './brand'
 import { CHAOS, DEEP, GOLD, INK, LILAC, ORDER, VIOLET } from './palette'
 import { patchScene } from './scene-patch'
+import { COUNTDOWN, tournamentScenes } from './scene-tournament'
 import { ITEM_KINDS, hadId, isItem, type Asset, type Clip, type Project, type ShapeStyle, type TextStyle } from './types'
 
 export interface Param {
@@ -22,7 +23,16 @@ interface Ctx {
   full: (assetId: string, clip?: Partial<Clip>) => void
   sound: (id: string, at: number, volume?: number) => void
 }
-export interface Template { id: string; name: string; namePt: string; about: string; aboutPt: string; for: 'any' | 'video' | 'image'; dur: number; params: Param[]; build: (c: Ctx) => void }
+/** Fields side by side, the first one wide. With a label, the label takes the wide place. */
+export interface FormPart { title?: [en: string, pt: string]; rows: { keys: string[]; label?: [en: string, pt: string] }[] }
+export interface Template { id: string; name: string; namePt: string; about: string; aboutPt: string; for: 'any' | 'video' | 'image'; dur: number; params: Param[]; build: (c: Ctx) => void
+  /** Has no background: it goes over a game or a stream. */
+  overlay?: true
+  /** Has many fields, so it is filled in with a form that has these parts. */
+  form?: (v: Record<string, string>) => FormPart[]
+  /** Seconds it lasts with these choices, for a countdown. */
+  length?: (v: Record<string, string>) => number
+}
 
 /** Sample words for people using the editor in Portuguese. */
 const PT: Record<string, string> = {
@@ -238,11 +248,13 @@ export const TEMPLATES: Template[] = [
       c.portraits.forEach((a, i) => { const row = Math.floor(i / byRow), col = i % byRow; if (row < 5 && col < per) c.img(a, lab + 50 * u + rh * (0.5 + col * 0.98), top + rh * (row + 0.5), rh - 24 * u, { radius: 10 * u }) })
     },
   },
+  ...tournamentScenes,
 ]
 
 export const EM: Record<string, number> = { Teko: 0.47, Orbitron: 0.86, Saira: 0.58, Impact: 0.55, Arial: 0.66 }
 /** Shrinks a size until the longest word fits the box and the text needs no more than the given lines. An estimate, so it works without a canvas. */
 export function fitSize(text: string, size: number, w: number, st: Partial<TextStyle>, lines = 0) {
+  text = text.replace(COUNTDOWN, '00:00')
   const word = Math.max(...text.split(/\s+/).map(t => t.length)), need = lines ? Math.max(word, text.length / (lines > 1 ? lines * 0.8 : 1)) : word
   const room = w - 2 * (st.strokeWidth ?? 0) - (st.bgShape && st.bgShape !== 'none' ? 2 * (st.bgPad ?? 24) + size * 0.4 : 0)
   return Math.max(size * 0.35, Math.min(size, room / (need * EM[st.font ?? 'Teko'] + 1e-6)))
@@ -253,7 +265,7 @@ export interface TemplateLibrary { assets: Asset[]; heroes: { id: string; name: 
 function make(p: Project, lib: TemplateLibrary, id: string, start: number, params: Record<string, string>, duration?: number, group = uid('g')): Clip[] {
   const tpl = TEMPLATES.find(t => t.id === id)
   if (!tpl) throw new Error(`Unknown template "${id}". Use one of ${TEMPLATES.map(t => t.id).join(', ')}`)
-  const w = p.width, h = p.height, made: Clip[] = [], dur = duration && duration > 0.5 ? duration : tpl.dur, image = p.kind === 'image'
+  const w = p.width, h = p.height, made: Clip[] = [], image = p.kind === 'image'
   const by = new Map(lib.assets.flatMap(a => [a.id, ...(a.was ?? [])].map(k => [k, a] as const)))
   const v = Object.fromEntries(tpl.params.map(q => {
     const given = params[q.key] === undefined || params[q.key] === null ? q.def : String(params[q.key]), same = (x: string) => x.toLowerCase() === given.toLowerCase()
@@ -265,6 +277,7 @@ function make(p: Project, lib: TemplateLibrary, id: string, start: number, param
   }))
   if (params.lang === 'pt') v.lang = 'pt'
   Object.assign(v, keepBrand(params, v))
+  const dur = duration && duration > 0.5 ? duration : tpl.length?.(v) ?? tpl.dur
   const add = (type: Clip['type'], base: Partial<Clip>, extra: Partial<Clip> = {}) => {
     const off = Math.min(extra.start ?? 0, dur - 0.3)
     made.push(newClip(type, p, { group, tpl: { id, i: made.length, v }, ...base, ...extra, start: start + off, duration: base.duration ?? dur - off }))
@@ -297,7 +310,8 @@ export const applyTemplate = (p: Project, lib: TemplateLibrary, id: string, star
 export function updateScene(p: Project, lib: TemplateLibrary, group: string, change: Record<string, string>): string[] {
   const clips = p.tracks.flatMap(t => t.clips).filter(c => c.group === group && c.tpl), was = clips[0]?.tpl
   if (!was) return []
-  const from = Math.min(...clips.map(c => c.start)), long = Math.max(...clips.filter(c => c.type !== 'audio').map(c => c.start + c.duration)) - from, v = Object.fromEntries(Object.entries({ ...was.v, ...change }).filter(([k, x]) => x || !isBrandKey(k)))
+  const from = Math.min(...clips.map(c => c.start)), now = Math.max(...clips.filter(c => c.type !== 'audio').map(c => c.start + c.duration)) - from, v = Object.fromEntries(Object.entries({ ...was.v, ...change }).filter(([k, x]) => x || !isBrandKey(k)))
+  const tpl = TEMPLATES.find(t => t.id === was.id), long = tpl?.length && tpl.length(v) !== tpl.length(was.v) ? tpl.length(v) : now
   const parts = (choices: Record<string, string>) => { const all = make(p, lib, was.id, from, choices, long, group); return [all.filter(c => c.tpl!.i !== LOGO_SLOT), all.find(c => c.tpl!.i === LOGO_SLOT)] as const }
   const [old, oldLogo] = parts(was.v), [next, logo] = parts(v), shown = clips.find(c => c.tpl!.i === LOGO_SLOT)
   if (old.length !== next.length || old.some((o, i) => o.type !== next[i].type)) { // another number of pieces: build it again
@@ -316,6 +330,11 @@ export function updateScene(p: Project, lib: TemplateLibrary, group: string, cha
     for (const k of ['glow', 'border'] as const) if (c[k] === o[k]) c[k] = n[k]
     if (c.text && o.text && n.text) for (const k of ['color', 'color2', 'bg', 'stroke', 'glow'] as const) if (c.text[k] === o.text[k]) c.text[k] = n.text[k]
     if (c.shape && o.shape && n.shape) for (const k of ['fill', 'fill2', 'stroke'] as const) if (c.shape[k] === o.shape[k]) c.shape[k] = n.shape[k]
+  }
+  if (long !== now) for (const c of clips) if (Math.abs(c.start + c.duration - from - now) < 0.05) { // a countdown with another length ends later or earlier
+    c.duration = Math.max(0.3, c.duration + long - now)
+    const t = p.tracks.find(t => t.clips.includes(c))!
+    if (t.clips.some(x => x !== c && x.start < c.start + c.duration - 1e-3 && c.start < x.start + x.duration - 1e-3)) { t.clips = t.clips.filter(x => x !== c); insertClip(p, c) }
   }
   for (const c of clips) c.tpl = { ...c.tpl!, v }
   const gone = logo ? [] : clips.filter(c => c.tpl!.i === LOGO_SLOT).map(c => c.id), ids = clips.map(c => c.id).filter(id => !gone.includes(id))

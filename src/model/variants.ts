@@ -3,6 +3,7 @@ import { LOGO_SLOT } from './brand'
 import { insertClip, newProject, projectDuration, resizeProject, structuredCloneSafe, uid } from './ops'
 import { readLine } from './scene-patch'
 import { relayBoards } from './tactics'
+import { COUNTDOWN, TOURNAMENT_WORDS } from './scene-tournament'
 import { EM, TEMPLATES, applyTemplate, updateScene, type TemplateLibrary } from './templates'
 import { FORMATS, ITEM_KINDS, type Asset, type Clip, type Project, type TextStyle, type Track } from './types'
 
@@ -140,7 +141,7 @@ const price = (n: number, pt: boolean) => n.toLocaleString(pt ? 'pt-BR' : 'en-US
 export function phrases(lib: TemplateLibrary, to: VideoLang): Map<string, string> {
   const out = new Map<string, string>(), pair = (en: string, pt?: string) => { if (en && pt) for (const x of [en, pt]) if (!out.has(x)) out.set(x, to === 'pt' ? pt : en) }
   for (const t of TEMPLATES) for (const q of t.params) { pair(q.def, q.defPt); if (q.defPt?.includes(':')) pair(readLine(q.def)[0], readLine(q.defPt)[0]); if (q.key.startsWith('kind')) for (const [, en, pt] of q.options ?? []) pair(en, pt) }
-  for (const [en, pt] of samples) pair(en, pt)
+  for (const [en, pt] of [...samples, ...TOURNAMENT_WORDS]) pair(en, pt)
   for (const { item: i } of lib.assets) if (i) {
     const kind = ITEM_KINDS.find(k => k[0] === i.kind)?.[1] ?? i.kind, line = (pt: boolean) => [pt ? kind : i.kind, i.price && `${pt ? 'Preço' : 'Price'} ${price(i.price, pt)}`, i.stack > 1 && `${pt ? 'Até' : 'Up to'} ${i.stack}×`].filter(Boolean).join(' · ')
     pair(i.text, i.textPt)
@@ -150,7 +151,7 @@ export function phrases(lib: TemplateLibrary, to: VideoLang): Map<string, string
   for (const a of lib.assets) if (a.namePt) pair(a.name, a.namePt)
   return out
 }
-const SAME = new Set(['buff', 'nerf', 'vs', 'mvp', 'gg', 'ez', 'fpv', 'vr', 'pvp', 'ko', 'starvault', 'meta quest', 'youtube', 'tiktok', 'twitch', 'discord', 'teko', 'orbitron'])
+const SAME = new Set([COUNTDOWN, 'buff', 'nerf', 'vs', 'mvp', 'gg', 'ez', 'fpv', 'vr', 'pvp', 'ko', 'starvault', 'meta quest', 'youtube', 'tiktok', 'twitch', 'discord', 'teko', 'orbitron'])
 /** Words that read the same in both languages: names from the game, numbers, channel handles and links. */
 function neutral(lib: TemplateLibrary) {
   const names = new Set([...SAME, ...lib.heroes.flatMap(h => [h.id, h.name]), ...lib.assets.filter(a => !a.namePt || a.namePt === a.name).flatMap(a => [a.name, a.name.split(': ')[1] ?? ''])].map(x => x.toLowerCase()))

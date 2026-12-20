@@ -14,6 +14,7 @@ import { addText } from './Library'
 import { DuckRange } from './Record'
 import { RouteFields } from './Route'
 import { openBoard } from './Tactics'
+import { SceneForm, formOf } from './SceneForm'
 import { duplicate, remove, shift, srcDur } from './act'
 import { Check, Color, Dialog, Icon, IconButton, Num, Pick, Range, Section } from './bits'
 import { SlotCard } from './Slots'
@@ -84,7 +85,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
     <header className="insp-head"><h2>{one ? (c.type === 'text' ? tr('Text', 'Texto') : c.name) : tr(`${clips.length} items`, `${clips.length} itens`)}</h2><IconButton icon="copy" label={tr('Duplicate', 'Duplicar')} onClick={duplicate} /><IconButton icon="trash" label={tr('Delete', 'Excluir')} onClick={() => remove()} /></header>
     {scene.length > 1 && <div className="scene-bar"><Icon name="group" size={16} /><span>{c.tpl ? tr('Part of a scene', 'Parte de uma cena') : tr('Part of a group', 'Parte de um grupo')}</span>{clips.length < scene.length && <button type="button" className="link" onClick={() => select(scene.map(x => x.id))}>{tr('Select all', 'Selecionar tudo')}</button>}<button type="button" className="link" onClick={() => edit(d => { for (const x of d.tracks.flatMap(t => t.clips)) if (x.group === c.group) delete x.group })} hidden={!one}>{tr('Ungroup', 'Desagrupar')}</button></div>}
     {scene.some(x => x.board) && <div className="section-in"><button type="button" className="btn primary" onClick={() => openBoard(c.group)}>{tr('Edit the board', 'Editar a prancheta')}</button></div>}
-    {scene.length > 1 && !one && <><SceneChoices list={scene} /><SceneText p={p} list={scene} /></>}
+    {scene.length > 1 && !one && (formOf(scene) ? <SceneForm p={p} list={scene} /> : <><SceneChoices list={scene} /><SceneText p={p} list={scene} /></>)}
     {!one && <Align p={p} ids={ids} />}{!one && video && <CutButton p={p} ids={ids} />}
     {one && a?.item && <ItemInfo a={a} />}
 
