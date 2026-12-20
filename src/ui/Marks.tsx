@@ -1,11 +1,14 @@
 // Marked moments: the key and button that make them, their flags on the ruler, and the highlight cut.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { player } from '../engine/player'
 import { tr } from '../i18n'
 import { fmtTime, projectDuration } from '../model/ops'
 import { addMark, highlightCut, highlightRanges, mainTrack, moveMark, nearMark, otherTracks, removeMark } from '../model/marks'
 import type { Project } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
+import { beatsOf, ready, soundOf, useHeard } from '../engine/listen'
+import { beatRanges } from '../model/beats'
+import { toBeat } from './Beats'
 import { drag } from './act'
 import { Check, Dialog, IconButton, Range, toast } from './bits'
 
@@ -31,24 +34,25 @@ export function MarkFlags({ p, head, zoom }: { p: Project; head: number; zoom: n
     onClick={e => { if (!e.detail) { player.pause(); player.jump(m.t) } }} onPointerDown={e => {
       const base = useEditor.getState().project!, key = `mark${++serial}`
       player.pause(); player.jump(m.t)
-      drag(e, dx => { const t = Math.max(0, Math.min(projectDuration(base), Math.round((m.t + dx / zoom) * p.fps) / p.fps)); edit(d => moveMark(d, m.id, t), key, base); player.jump(t) }, endMerge)
+      drag(e, (dx, _y, ev) => { const to = Math.round((m.t + dx / zoom) * p.fps) / p.fps, t = Math.max(0, Math.min(projectDuration(base), (ev.altKey ? undefined : toBeat(base, to, zoom)) ?? to)); edit(d => moveMark(d, m.id, t), key, base); player.jump(t) }, endMerge)
     }} />)}</>
 }
 
-const last = { before: 4, after: 2 }
+const last = { before: 4, after: 2, beat: false }
 export function HighlightDialog({ p, onClose }: { p: Project; onClose: () => void }) {
-  const [before, setBefore] = useState(last.before), [after, setAfter] = useState(last.after), others = otherTracks(p), main = mainTrack(p), [keep, setKeep] = useState<string[]>([])
-  const ranges = highlightRanges(p, before, after), len = ranges.reduce((n, [a, b]) => n + b - a, 0), n = p.marks?.length ?? 0, locked = p.tracks.some(t => t.locked && t.clips.length), sec = (v: number) => `${v.toFixed(1)} s`
+  const [before, setBefore] = useState(last.before), [after, setAfter] = useState(last.after), others = otherTracks(p), main = mainTrack(p), [keep, setKeep] = useState<string[]>([]), [beat, setBeat] = useState(last.beat), rhythm = useHeard(() => beatsOf(p).length > 1)
+  useEffect(() => { void ready(p) }, []) // eslint-disable-line
+  const cutting = [main?.id ?? '', ...others.filter(t => !keep.includes(t.id)).map(t => t.id)], plain = highlightRanges(p, before, after), ranges = beat && rhythm ? beatRanges(p, plain, soundOf(p), cutting) : plain, len = ranges.reduce((n, [a, b]) => n + b - a, 0), n = p.marks?.length ?? 0, locked = p.tracks.some(t => t.locked && t.clips.length), sec = (v: number) => `${v.toFixed(1)} s`
   const cut = () => {
     if (!main) return
-    Object.assign(last, { before, after }); player.pause()
-    endMerge(); edit(d => { highlightCut(d, ranges, [main.id, ...others.filter(t => !keep.includes(t.id)).map(t => t.id)]) }); endMerge()
+    Object.assign(last, { before, after, beat }); player.pause()
+    endMerge(); edit(d => { highlightCut(d, ranges, cutting) }); endMerge()
     select([]); player.jump(0); onClose()
     toast(tr(`Highlight cut made, ${sec(len)} long. Undo brings everything back.`, `Destaques cortados, com ${sec(len)}. Desfazer traz tudo de volta.`))
   }
   return <Dialog title={tr('Highlight cut', 'Cortar destaques')} onClose={onClose}>
     <p>{tr('Keeps the seconds around each mark, removes the rest and joins the parts.', 'Mantém os segundos em volta de cada marca, remove o resto e junta as partes.')}</p>
-    <div><Range label={tr('Before', 'Antes')} value={before} min={0} max={20} step={0.5} show={sec} onChange={setBefore} /><Range label={tr('After', 'Depois')} value={after} min={0} max={20} step={0.5} show={sec} onChange={setAfter} /></div>
+    <div><Range label={tr('Before', 'Antes')} value={before} min={0} max={20} step={0.5} show={sec} onChange={setBefore} /><Range label={tr('After', 'Depois')} value={after} min={0} max={20} step={0.5} show={sec} onChange={setAfter} />{rhythm && <Check label={tr('Round the parts to the beat of the music', 'Arredondar as partes para a batida da música')} value={beat} onChange={setBeat} />}</div>
     {others.length > 0 && <div className="cut-layers"><h3>{tr(`Layer ${main?.name} is cut. Cut these too?`, `A camada ${main?.name} será cortada. Cortar estas também?`)}</h3>
       {others.map(t => <Check key={t.id} label={`${t.name}: ${t.clips.length === 1 ? t.clips[0].name.slice(0, 40) : tr(`${t.clips.length} clips`, `${t.clips.length} clipes`)}`} value={!keep.includes(t.id)} onChange={v => setKeep(v ? keep.filter(k => k !== t.id) : [...keep, t.id])} />)}
       <p className="hint">{tr('Ticked layers stay in sync. The others, such as background music, are not cut: they only stop where the new video ends.', 'As camadas marcadas continuam sincronizadas. As outras, como a música de fundo, não são cortadas: só param onde o novo vídeo termina.')}</p></div>}

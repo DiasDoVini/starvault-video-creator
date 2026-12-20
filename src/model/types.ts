@@ -53,6 +53,8 @@ export interface Track { id: string; name: string; kind: 'visual' | 'audio'; mut
 /** What the person wrote for publishing. A missing field follows the draft made from the project. */
 export interface Post { lang?: 'en' | 'pt'; title?: string; description?: string; chapters?: string; tags?: string }
 export interface Mark { id: string; t: number }
+/** A tempo corrected by hand: `at` is a strong beat, in seconds of the source. 0 BPM means that the sound has no beat. `follow` keeps the beats that were heard in music that changes speed. */
+export interface Tempo { bpm: number; at: number; follow?: boolean }
 export interface Project {
   id: string; name: string; kind: 'video' | 'image'
   width: number; height: number; fps: number; background: string
@@ -63,6 +65,8 @@ export interface Project {
   marks?: Mark[]
   /** How much other sounds go down under a narration, from 0 to 1. */
   duck?: number
+  /** Corrected tempo of the sounds used here, by asset. */
+  tempo?: Record<string, Tempo>
   created: number; updated: number
 }
 

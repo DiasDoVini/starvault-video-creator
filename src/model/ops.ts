@@ -318,6 +318,8 @@ export function readProject(raw: unknown): Project {
   const marks = (Array.isArray(p.marks) ? p.marks : []).map(obj).filter(m => typeof m.t === 'number' && Number.isFinite(m.t)).slice(0, 500)
   if (marks.length && out.kind === 'video') out.marks = marks.map(m => ({ id: id(m.id, 'k'), t: num(m.t, 0, 0) })).sort((a, b) => a.t - b.t)
   if (typeof p.duck === 'number') out.duck = num(p.duck, 0.7, 0, 1)
+  const tempo = Object.entries(obj(p.tempo)).map(([k, v]) => [k, obj(v)] as const).filter(([k, v]) => /^(kit|user):[\w-]+$/.test(k) && typeof v.bpm === 'number' && Number.isFinite(v.bpm)).slice(0, 500)
+  if (tempo.length) out.tempo = Object.fromEntries(tempo.map(([k, v]) => [k, { bpm: v.bpm ? num(v.bpm, 120, 20, 400) : 0, at: num(v.at, 0, 0, 1e5), ...(v.follow === true && { follow: true }) }]))
   return out
 }
 

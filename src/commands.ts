@@ -4,6 +4,8 @@ import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
 } from './model/ops'
 import { readBrand } from './model/brand'
+import { beatRanges, clipBeats, cutOnBeat, cutTarget, gridOf, setTempo, MAX_BPM, MIN_BPM } from './model/beats'
+import { beatsOf, fit, listen, ready, soundOf } from './engine/listen'
 import { addMark, highlightCut, highlightRanges, mainTrack, otherTracks } from './model/marks'
 import { chapterProblems, checkPost, draftPost, setPost } from './model/publish'
 import { TEMPLATES, applyTemplate } from './model/templates'
@@ -76,6 +78,7 @@ function updateClip(p: Project, q: P) {
 const brandNow = () => { const { name, handle, logo, color, color2 } = useBrand.getState(), a = getAsset(logo || undefined); return { name, handle, logo: a ? logo : '', color, color2, ...(a && { logoSize: { w: a.w, h: a.h } }) } }
 const num = (v: unknown, name: string) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`${name} must be a number`); return v }
 
+const NO_BEAT = 'No beat was found in the sound of this project. Add music, or give its tempo with set_tempo'
 const OPS: Record<string, (p: Project, q: P) => unknown> = {
   add_clip: addClip,
   update_clip: updateClip,
@@ -123,7 +126,22 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
     if (others.length && q.tracks === undefined) throw new Error(`Other layers have clips too: ${others.map(t => `${t.name} (${t.id}, ${t.kind}, ${t.clips.length} clips)`).join(', ')}. Ask the person which ones to cut together with ${main.name}, then pass tracks: "all", or a list of track ids, or [] for none. Layers left out only stop at the new end`)
     const also = q.tracks === 'all' ? others.map(t => t.id) : (Array.isArray(q.tracks) ? q.tracks : []).map(String)
     for (const id of also) { const t = p.tracks.find(t => t.id === id); if (!t) throw new Error(`No track with id "${id}"`); if (t.locked) throw new Error(`Track ${t.name} is locked`) }
-    return { parts: ranges.length, duration: highlightCut(p, ranges, [main.id, ...also]) }
+    const cut = [main.id, ...also], parts = q.beat ? beatRanges(p, ranges, soundOf(p), cut) : ranges
+    if (q.beat && beatsOf(p).length < 2) throw new Error(NO_BEAT)
+    return { parts: parts.length, duration: highlightCut(p, parts, cut) }
+  },
+  cut_on_beat: (p, q) => {
+    const every = num(q.every ?? 4, 'every'), given = Array.isArray(q.ids) ? q.ids.map(String) : [], on = given.length ? need(p, given[0]).track.id : q.track
+    if (![1, 2, 4, 8].includes(every)) throw new Error('every must be 1, 2, 4 or 8')
+    for (const id of given) if (need(p, id).track.id !== on) throw new Error('The clips must be on one layer')
+    const target = given.length ? { track: p.tracks.find(t => t.id === on)!, ids: given } : cutTarget(p, [], on)
+    if (!target || (q.track && target.track.id !== on)) throw new Error('There is no unlocked picture layer with clips to cut')
+    if (target.track.locked) throw new Error(`Track ${target.track.name} is locked`)
+    if (target.track.kind !== 'visual') throw new Error('Pass clips of a picture layer. The music keeps its place')
+    const beats = beatsOf(p, target.ids)
+    if (beats.length < 2) throw new Error(NO_BEAT)
+    const r = cutOnBeat(p, target.ids, beats, { every, even: q.lengths !== 'near' }, c => getAsset(c.asset)?.duration)
+    return { track: target.track.id, clips: r.clips, endOnABeat: r.onBeat, tooShort: r.short }
   },
   add_captions: (p, q) => {
     const list = q.srt ? parseSrt(String(q.srt)) : (q.captions ?? []).map((c: P) => ({ start: num(c.start, 'start'), end: num(c.end, 'end'), text: String(c.text) }))
@@ -135,6 +153,11 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
     }), track.id).id)
   },
 }
+
+/** Steps that need the beat wait until the music was heard. */
+const onBeat = (op: unknown, q: P) => op === 'cut_on_beat' || (op === 'highlight_cut' && !!q.beat)
+async function hearSteps(p: Project, ops: P[]) { for (const o of ops) if (typeof o.asset === 'string' && getAsset(o.asset)?.type === 'audio') await listen(o.asset).catch(() => {}); await ready(p) }
+const beatList = (l: { t: number; strong: boolean }[], q: P) => { const from = Number(q.from ?? 0), in_ = l.filter(b => b.t >= from && b.t <= Number(q.to ?? Infinity)), some = in_.slice(0, 400); return { total: l.length, beats: round(some.map(b => b.t)), strong: round(some.filter(b => b.strong).map(b => b.t)), ...(in_.length > some.length && { more: `Call again with from: ${round(in_[some.length].t)}` }) } }
 
 const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   status: () => { const s = useEditor.getState(); return { app: 'Starvault Video Creator', project: s.project && { id: s.project.id, name: s.project.name, kind: s.project.kind, duration: round(projectDuration(s.project)) }, playhead: round(usePlayback.getState().t), selection: s.selection, saved: s.save, kitAssets: useLibrary.getState().kit.length, importedMedia: useLibrary.getState().user.length } },
@@ -170,13 +193,15 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   },
   get_project: () => describe(current()),
   get_clip: q => { const p = current(), { clip, track } = need(p, q.id); return { track: track.id, ...(round(clip) as P) } },
-  ...Object.fromEntries(Object.entries(OPS).map(([name, fn]) => [name, (q: P) => {
+  ...Object.fromEntries(Object.entries(OPS).map(([name, fn]) => [name, async (q: P) => {
+    if (onBeat(name, q)) await ready(current())
     const r = change(p => fn(p, q)), p = current(), ids = [r].flat().filter((x): x is string => typeof x === 'string' && !!findClip(p, x))
     if (name === 'add_clip' || name === 'apply_template') select(ids)
     return ids.length ? { clips: ids.map(id => { const f = findClip(p, id)!; return { track: f.track.id, ...compactClip(f.clip, p) } }) } : { ok: true, result: r, duration: round(projectDuration(p)) }
   }])),
-  edit: q => {
+  edit: async q => {
     if (!Array.isArray(q.ops) || !q.ops.length) throw new Error('ops must be a list')
+    if (q.ops.some((o: P) => onBeat(o.op, o))) await hearSteps(current(), q.ops)
     const refs: Record<string, string> = {}, swap = (v: unknown): unknown => (typeof v === 'string' && v.startsWith('$') ? refs[v.slice(1)] ?? v : Array.isArray(v) ? v.map(swap) : v)
     // all or nothing: a failing step throws inside the recipe, so the project never changes
     const results = change(p => q.ops.map((raw: P, i: number) => {
@@ -189,6 +214,27 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
       } catch (e) { throw new Error(`Step ${i + 1} (${raw.op}): ${(e as Error).message}. Nothing was changed`) }
     }))
     return { results, duration: round(projectDuration(current())) }
+  },
+  get_beats: async q => {
+    const p = current(), f = q.clip ? need(p, q.clip) : undefined, ref = f?.clip.asset ?? q.asset
+    if (!ref) { await ready(p); const all = beatsOf(p); if (!all.length) throw new Error(NO_BEAT); return { ...beatList(all, q), note: 'Timeline seconds, from the sound that leads the beat' } }
+    const a = getAsset(String(ref))
+    if (!a) throw new Error(`Unknown asset "${ref}". Use search_assets to find one`)
+    const h = await listen(String(ref)), own = p.tempo?.[String(ref)], g = gridOf(h, own), guess = gridOf(h, undefined, true)
+    if (!g) return { beat: false, ...(guess && own?.bpm !== 0 && { guess: round(guess.bpm), certainty: round(h.beat.sure) }), note: own?.bpm === 0 ? 'The person turned the beat of this sound off' : 'No clear beat. If it is music and you know its tempo, use set_tempo' }
+    const dur = a.duration ?? h.duration, list = f ? clipBeats(f.clip, g, dur) : g.times.map((t, i) => ({ t, strong: (i - g.bar) % 4 === 0 }))
+    return { beat: true, bpm: round(g.bpm), ...(f && f.clip.speed !== 1 && { bpmOnTheTimeline: round(g.bpm * f.clip.speed) }), certainty: round(h.beat.sure), steady: g.steady, setByHand: g.mine, ...beatList(list, q), note: f ? 'Timeline seconds' : 'Seconds of the file' }
+  },
+  set_tempo: async q => {
+    const p = current(), ref = String(q.clip ? need(p, q.clip).clip.asset : q.asset), a = getAsset(ref)
+    if (!a || a.type === 'image') throw new Error('Give a clip with sound, or the asset of a sound or video')
+    const h = await listen(ref)
+    if (q.reset) { change(d => setTempo(d, ref, undefined)); return { ok: true } }
+    if (q.bpm === 0) { change(d => setTempo(d, ref, { bpm: 0, at: 0 })); return { ok: true, beat: false } }
+    const now = gridOf(h, p.tempo?.[ref], true), bpm = clamp(num(q.bpm ?? now?.bpm, 'bpm'), MIN_BPM, MAX_BPM), t = q.at === undefined ? await fit(h, bpm, now?.at, 0.006) : { bpm, at: num(q.at, 'at') }
+    const at = t.at < 0 ? t.at + Math.ceil((-t.at * t.bpm) / 240) * (240 / t.bpm) : t.at
+    change(d => setTempo(d, ref, { bpm: t.bpm, at }))
+    return { bpm: round(t.bpm), at: round(at), note: q.at === undefined ? 'Placed where the music hits hardest' : 'at is a strong beat' }
   },
   publish_draft: q => {
     const given = (['title', 'description', 'chapters', 'tags'] as const).filter(k => typeof q[k] === 'string'), lang = q.lang === 'pt' || q.lang === 'en' ? (q.lang as Post['lang']) : undefined
