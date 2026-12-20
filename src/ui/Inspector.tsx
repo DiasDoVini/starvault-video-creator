@@ -163,12 +163,12 @@ function Swap({ c, onClose }: { c: Clip; onClose: () => void }) {
 
 /** The hero, skill and items a scene was made with. */
 function SceneChoices({ list }: { list: Clip[] }) {
-  const { kit, heroes } = useLibrary(), was = list.find(x => x.tpl)?.tpl, tpl = TEMPLATES.find(t => t.id === was?.id), params = tpl?.params.filter(q => q.type !== 'text') ?? []
+  const { kit, heroes } = useLibrary(), was = list.find(x => x.tpl)?.tpl, tpl = TEMPLATES.find(t => t.id === was?.id), params = tpl?.params.filter(q => q.type !== 'text' && (!q.when || q.when.slice(1).includes(was!.v[q.when[0]]))) ?? []
   if (!was || !params.length) return null
   const skills = kit.filter(a => a.cat === 'skill' && a.heroes.includes(was.v.hero))
   const put = (change: Record<string, string>) => { let ids: string[] = []; endMerge(); edit(d => { ids = updateScene(d, { assets: kit, heroes }, list[0].group!, change) }); endMerge(); select(ids) }
   const options = (type: string) => type === 'hero' ? heroes.map(h => [h.id, h.name] as const) : type === 'skill' ? skills.map((a, i) => [String(i + 1), nameOf(a).split(': ')[1] ?? nameOf(a)] as const) : kit.filter(a => a.item || (isItem(a) && Object.values(was.v).some(v => hadId(a, v)))).map(a => [a.id, nameOf(a)] as const).sort((x, y) => x[1].localeCompare(y[1]))
-  return <Section title={tr('In this scene', 'Nesta cena')}>{params.map(q => <Pick key={q.key} label={nameOf(q)} value={q.type === 'item' ? kit.find(a => hadId(a, was.v[q.key]))?.id ?? was.v[q.key] : was.v[q.key]} options={options(q.type)} onChange={v => put({ [q.key]: v, ...(q.type === 'hero' && tpl!.params.some(x => x.type === 'skill') ? { index: '1' } : {}) })} />)}</Section>
+  return <Section title={tr('In this scene', 'Nesta cena')}>{params.map(q => <Pick key={q.key} label={nameOf(q)} value={q.type === 'item' ? kit.find(a => hadId(a, was.v[q.key]))?.id ?? was.v[q.key] : was.v[q.key]} options={q.options?.map(o => [o[0], tr(o[1], o[2])] as const) ?? options(q.type)} onChange={v => put({ [q.key]: v, ...(q.type === 'hero' && tpl!.params.some(x => x.type === 'skill') ? { index: '1' } : {}) })} />)}</Section>
 }
 
 /** All the words of a scene in one place, so a template can be filled in without hunting for each layer. */

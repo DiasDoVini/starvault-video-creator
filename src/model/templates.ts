@@ -1,9 +1,16 @@
 import { defaultFilters, defaultShape, defaultText, insertClip, newClip, uid } from './ops'
+import { LOGO_SLOT, isBrandKey, keepBrand, logoSpot, paint } from './brand'
+import { CHAOS, DEEP, GOLD, INK, LILAC, ORDER, VIOLET } from './palette'
+import { patchScene } from './scene-patch'
 import { ITEM_KINDS, hadId, isItem, type Asset, type Clip, type Project, type ShapeStyle, type TextStyle } from './types'
 
-export const INK = '#0b0718', VIOLET = '#7a2bff', DEEP = '#2a0f5e', LILAC = '#d9ccff', ORDER = '#1f7bff', CHAOS = '#e3263d', GOLD = '#ffc53d'
-
-export interface Param { key: string; name: string; namePt: string; type: 'text' | 'hero' | 'item' | 'skill'; def: string; defPt?: string }
+export interface Param {
+  key: string; name: string; namePt: string; type: 'text' | 'hero' | 'item' | 'skill' | 'choice'; def: string; defPt?: string
+  /** For a choice: value, name in English, name in Portuguese. */
+  options?: [value: string, en: string, pt: string][]
+  /** Only matters while another param has one of these values. */
+  when?: [key: string, ...values: string[]]
+}
 interface Ctx {
   w: number; h: number; u: number; tall: boolean; start: number; dur: number; image: boolean; v: Record<string, string>
   hero: (id: string) => Asset | undefined; heroName: (id: string) => string; asset: (id: string) => Asset | undefined; skills: (id: string) => Asset[]; items: Asset[]; portraits: Asset[]
@@ -140,6 +147,7 @@ export const TEMPLATES: Template[] = [
       })
     },
   },
+  patchScene,
   {
     id: 'victory', name: 'Victory', namePt: 'Vitória', about: 'Winner screen with the MVP hero', aboutPt: 'Tela de vencedor com o herói MVP', for: 'any', dur: 4,
     params: [P('team', 'Winner', 'Vencedor', 'Team name'), P('hero', 'MVP hero', 'Herói MVP', 'neiderhorn', 'hero'), P('word', 'Headline', 'Chamada', 'Victory')],
@@ -230,9 +238,11 @@ function make(p: Project, lib: TemplateLibrary, id: string, start: number, param
     const given = params[q.key] === undefined || params[q.key] === null ? q.def : String(params[q.key]), same = (x: string) => x.toLowerCase() === given.toLowerCase()
     if (q.type === 'hero') { const x = lib.heroes.find(o => same(o.id) || same(o.name)); if (!x && lib.heroes.length) throw new Error(`Unknown hero "${given}". Use one of ${lib.heroes.map(o => o.id).join(', ')}`); return [q.key, x?.id ?? given] }
     if (q.type === 'item') { const key = given.toLowerCase().replace(/^kit:/, ''), x = lib.assets.find(o => isItem(o) && (hadId(o, key) || hadId(o, `item-${key}`) || same(o.name))); if (!x && lib.assets.length) throw new Error(`Unknown item "${given}". Search assets with category item`); return [q.key, x?.id ?? given] }
+    if (q.type === 'choice') { const x = q.options!.find(o => same(o[0])); if (!x) throw new Error(`Unknown ${q.key} "${given}". Use one of ${q.options!.map(o => o[0]).join(', ')}`); return [q.key, x[0]] }
     return [q.key, given]
   }))
   if (params.lang === 'pt') v.lang = 'pt'
+  Object.assign(v, keepBrand(params, v))
   const add = (type: Clip['type'], base: Partial<Clip>, extra: Partial<Clip> = {}) => {
     const off = Math.min(extra.start ?? 0, dur - 0.3)
     made.push(newClip(type, p, { group, tpl: { id, i: made.length, v }, ...base, ...extra, start: start + off, duration: base.duration ?? dur - off }))
@@ -253,6 +263,9 @@ function make(p: Project, lib: TemplateLibrary, id: string, start: number, param
     full: (assetId, clip) => { const a = by.get(assetId); if (a) add('image', { name: a.name, asset: `kit:${a.id}` }, clip) },
     sound: (sid, off, volume = 1) => { const a = by.get(sid); if (a && !image) add('audio', { name: a.name, asset: `kit:${a.id}`, duration: a.duration, volume }, { start: off }) },
   })
+  paint(made, id, v)
+  const spot = v.brandLogo && logoSpot(id, w, h)
+  if (spot) { const [x, y, box] = spot, r = Number(v.brandRatio); add('image', { name: 'Channel logo', asset: v.brandLogo, x, y, w: r > 1 ? box : box * r, h: r > 1 ? box / r : box, fit: 'contain', tpl: { id, i: LOGO_SLOT, v } }, at(0.5, 'fade')) }
   return made
 }
 /** Adds a template to the project as ordinary clips. Returns the ids it created, bottom layer first. */
@@ -262,22 +275,29 @@ export const applyTemplate = (p: Project, lib: TemplateLibrary, id: string, star
 export function updateScene(p: Project, lib: TemplateLibrary, group: string, change: Record<string, string>): string[] {
   const clips = p.tracks.flatMap(t => t.clips).filter(c => c.group === group && c.tpl), was = clips[0]?.tpl
   if (!was) return []
-  const from = Math.min(...clips.map(c => c.start)), long = Math.max(...clips.filter(c => c.type !== 'audio').map(c => c.start + c.duration)) - from, v = { ...was.v, ...change }
-  const old = make(p, lib, was.id, from, was.v, long, group), next = make(p, lib, was.id, from, v, long, group)
+  const from = Math.min(...clips.map(c => c.start)), long = Math.max(...clips.filter(c => c.type !== 'audio').map(c => c.start + c.duration)) - from, v = Object.fromEntries(Object.entries({ ...was.v, ...change }).filter(([k, x]) => x || !isBrandKey(k)))
+  const parts = (choices: Record<string, string>) => { const all = make(p, lib, was.id, from, choices, long, group); return [all.filter(c => c.tpl!.i !== LOGO_SLOT), all.find(c => c.tpl!.i === LOGO_SLOT)] as const }
+  const [old, oldLogo] = parts(was.v), [next, logo] = parts(v), shown = clips.find(c => c.tpl!.i === LOGO_SLOT)
   if (old.length !== next.length || old.some((o, i) => o.type !== next[i].type)) { // another number of pieces: build it again
-    const words = new Map(clips.filter(c => c.text && old[c.tpl!.i]?.text?.text !== c.text.text).map(c => [c.tpl!.i, c.text!.text]))
+    // typed words go to the piece that had the same sample, which may have moved; or to the same piece, if its sample changed
+    const says = (l: Clip[], i: number) => l[i]?.text?.text, has = (l: Clip[], s?: string) => l.findIndex(c => c.text && c.text.text === s)
+    const words = new Map(clips.filter(c => c.text && c.tpl!.i !== LOGO_SLOT && says(old, c.tpl!.i) !== c.text.text).map(c => { const i = c.tpl!.i, was = says(old, i); return [says(next, i) === was || (has(next, was) < 0 && has(old, says(next, i)) < 0) ? i : has(next, was), c.text!.text] }))
     for (const t of p.tracks) t.clips = t.clips.filter(c => !clips.includes(c))
-    return next.map((c, i) => { if (c.text && words.has(i)) c.text.text = words.get(i)!; return insertClip(p, c).id })
+    return [...next, ...(logo && (shown || !oldLogo) ? [logo] : [])].map((c, i) => { if (c.text && words.has(i)) c.text.text = words.get(i)!; return insertClip(p, c).id })
   }
   for (const c of clips) {
-    const o = old[c.tpl!.i], n = next[c.tpl!.i]
+    const mark = c.tpl!.i === LOGO_SLOT, o = mark ? oldLogo : old[c.tpl!.i], n = mark ? logo : next[c.tpl!.i]
     if (!o || !n) continue
     if (n.asset !== o.asset) { const k = Math.min(c.w / o.w, c.h / o.h); c.asset = n.asset; c.name = n.name; c.w = n.w * k; c.h = n.h * k }
     if (c.text && o.text && n.text && c.text.text === o.text.text && n.text.text !== o.text.text) { c.text.text = n.text.text; c.text.size *= n.text.size / o.text.size; c.name = n.name }
-    if (c.text && o.text && n.text && c.text.color === o.text.color) c.text.color = n.text.color
-    if (c.shape && o.shape && n.shape && n.shape.stroke !== o.shape.stroke && c.shape.stroke === o.shape.stroke) { c.shape.stroke = n.shape.stroke; c.glow = n.glow }
-    if (c.shape && o.shape && n.shape && n.shape.fill !== o.shape.fill && c.shape.fill === o.shape.fill) c.shape.fill = n.shape.fill
-    c.tpl = { ...c.tpl!, v }
+    // a colour follows the scene until somebody picks another one
+    for (const k of ['glow', 'border'] as const) if (c[k] === o[k]) c[k] = n[k]
+    if (c.text && o.text && n.text) for (const k of ['color', 'color2', 'bg', 'stroke', 'glow'] as const) if (c.text[k] === o.text[k]) c.text[k] = n.text[k]
+    if (c.shape && o.shape && n.shape) for (const k of ['fill', 'fill2', 'stroke'] as const) if (c.shape[k] === o.shape[k]) c.shape[k] = n.shape[k]
   }
-  return clips.map(c => c.id)
+  for (const c of clips) c.tpl = { ...c.tpl!, v }
+  const gone = logo ? [] : clips.filter(c => c.tpl!.i === LOGO_SLOT).map(c => c.id), ids = clips.map(c => c.id).filter(id => !gone.includes(id))
+  if (gone.length) for (const t of p.tracks) t.clips = t.clips.filter(c => !gone.includes(c.id))
+  if (logo && !shown && !oldLogo) ids.push(insertClip(p, logo).id)
+  return ids
 }

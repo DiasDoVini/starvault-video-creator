@@ -6,8 +6,10 @@ import { projectDuration, uid, fmtTime } from '../model/ops'
 import { TEMPLATES, type Template } from '../model/templates'
 import { FORMATS, type Format, type Project } from '../model/types'
 import { db, type ProjectRow } from '../store/db'
+import { isLogo } from '../store/brand'
 import { addProject, closeProject, createProject, openProject } from '../store/editor'
 import { KIT, deleteMedia, loadLibrary, packProject, unpackProject, usedMedia, useLibrary } from '../store/library'
+import { BrandDialog } from './Brand'
 import { TemplateThumb, addTemplate } from './Library'
 import { Dialog, Icon, Menu, SlotFrame, oops, toast } from './bits'
 
@@ -44,7 +46,7 @@ export function Header({ here }: { here: 'home' | 'agents' }) {
 }
 
 export function Home({ at }: { at?: string }) {
-  const [rows, setRows] = useState<ProjectRow[] | null>(null), [custom, setCustom] = useState(false), [pickFor, setPickFor] = useState<Template | null>(null), [gone, setGone] = useState<Project | null>(null), [space, setSpace] = useState('')
+  const [rows, setRows] = useState<ProjectRow[] | null>(null), [custom, setCustom] = useState(false), [pickFor, setPickFor] = useState<Template | null>(null), [gone, setGone] = useState<Project | null>(null), [space, setSpace] = useState(''), [brand, setBrand] = useState(false)
   const file = useRef<HTMLInputElement>(null), kitError = useLibrary(s => s.error)
   const refresh = useCallback(async () => {
     try { setRows((await db.projects()).sort((a, b) => b.project.updated - a.project.updated)) } catch (e) { setRows([]); oops(e) }
@@ -59,7 +61,7 @@ export function Home({ at }: { at?: string }) {
   const remove = async (p: Project) => {
     await db.deleteProject(p.id); setGone(null)
     const still = new Set((await db.projects()).flatMap(r => usedMedia(r.project)))
-    for (const id of usedMedia(p)) if (!still.has(id)) await deleteMedia(id)
+    for (const id of usedMedia(p)) if (!still.has(id) && !isLogo(id)) await deleteMedia(id)
     await refresh()
   }
   const main = FORMATS.filter(f => TINT[f.id]), more = FORMATS.filter(f => !TINT[f.id])
@@ -82,7 +84,7 @@ export function Home({ at }: { at?: string }) {
         <p className="hint">{tr('Projects and files you import stay in this browser and are not uploaded. Clearing the browser data erases them, so save a project file of anything important.', 'Projetos e arquivos importados ficam neste navegador e não são enviados a lugar nenhum. Limpar os dados do navegador apaga tudo, então salve um arquivo do que for importante.')}{space && ` ${tr('In use now', 'Em uso agora')}: ${space}.`}</p>
       </section>
 
-      <section className="block"><div className="block-head"><h2>{tr('Start from a scene', 'Comece por uma cena')}</h2></div>
+      <section className="block"><div className="block-head"><h2>{tr('Start from a scene', 'Comece por uma cena')}</h2><button type="button" className="btn" onClick={() => setBrand(true)}><Icon name="badge" size={17} />{tr('Channel brand', 'Marca do canal')}</button></div>
         <ul className="scene-grid">{TEMPLATES.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => setPickFor(t)}><TemplateThumb id={t.id} /><strong>{nameOf(t)}</strong><small>{tr(t.about, t.aboutPt)}</small></button></li>)}</ul>
       </section>
 
@@ -94,6 +96,7 @@ export function Home({ at }: { at?: string }) {
     <footer className="site-foot"><p>{tr('Community tool, not an official Theia Games product. STARVAULT and the kit art belong to Theia Games and come from their Creator & Press Kit.', 'Ferramenta da comunidade, não é um produto oficial da Theia Games. STARVAULT e as artes do kit pertencem à Theia Games e vêm do Creator & Press Kit.')}</p>
       <p><a href="https://discord.com/invite/starvaultvr" target="_blank" rel="noreferrer">{tr('STARVAULT Discord', 'Discord do STARVAULT')}</a></p></footer>
 
+    {brand && <BrandDialog onClose={() => setBrand(false)} />}
     {custom && <CustomSize onClose={() => setCustom(false)} />}
     {pickFor && <Dialog title={nameOf(pickFor)} onClose={() => setPickFor(null)}><p>{tr('Which size should it have?', 'Em qual tamanho?')}</p><div className="choice">{FORMATS.filter(f => pickFor.for === 'any' || pickFor.for === f.kind).map(f => <button type="button" className="btn" key={f.id} onClick={() => start({ ...f, name: nameOf(pickFor) }, pickFor)}>{nameOf(f)}<small>{f.w} × {f.h}</small></button>)}</div></Dialog>}
     {gone && <Dialog title={tr('Delete this project?', 'Excluir este projeto?')} onClose={() => setGone(null)}><p>{tr(`“${gone.name}” and the files only it uses will be erased from this browser. This cannot be undone.`, `“${gone.name}” e os arquivos que só ele usa serão apagados deste navegador. Não dá para desfazer.`)}</p>

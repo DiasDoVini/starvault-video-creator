@@ -3,9 +3,11 @@ import { exportVideo, fileName, renderStill, type ExportOptions } from './engine
 import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
 } from './model/ops'
+import { readBrand } from './model/brand'
 import { TEMPLATES, applyTemplate } from './model/templates'
 import { FORMATS } from './model/types'
 import type { Asset, Clip, ClipType, Ease, KeyProp, Project } from './model/types'
+import { brandProject, saveBrand, sceneBrand, useBrand } from './store/brand'
 import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
 import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
@@ -66,6 +68,7 @@ function updateClip(p: Project, q: P) {
   if (moved && !moveClips(p, [f.clip.id], want - at, q.track)) throw new Error(`Clip ${q.id} does not fit there: it would overlap`)
   return f.clip.id
 }
+const brandNow = () => { const { name, handle, logo, color, color2 } = useBrand.getState(), a = getAsset(logo || undefined); return { name, handle, logo: a ? logo : '', color, color2, ...(a && { logoSize: { w: a.w, h: a.h } }) } }
 const num = (v: unknown, name: string) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`${name} must be a number`); return v }
 
 const OPS: Record<string, (p: Project, q: P) => unknown> = {
@@ -89,7 +92,8 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
     return t.id
   },
   remove_track: (p, q) => { const i = p.tracks.findIndex(t => t.id === q.id); if (i < 0) throw new Error(`No track with id "${q.id}"`); p.tracks.splice(i, 1); if (!p.tracks.length) p.tracks.push(newTrack('visual', 'V1')); return true },
-  apply_template: (p, q) => { const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, q.params ?? {}, q.duration) },
+  apply_template: (p, q) => { const { kit, heroes } = useLibrary.getState(); return applyTemplate(p, { assets: kit, heroes }, String(q.template), q.start ?? 0, { ...(q.brand !== false && sceneBrand(String(q.template))), ...q.params }, q.duration) },
+  apply_brand: p => brandProject(p).length,
   set_project: (p, q) => {
     if (q.name) p.name = String(q.name).slice(0, 120)
     if (isColor(q.background) && q.background) p.background = q.background
@@ -112,7 +116,7 @@ const OPS: Record<string, (p: Project, q: P) => unknown> = {
 const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   status: () => { const s = useEditor.getState(); return { app: 'Starvault Video Creator', project: s.project && { id: s.project.id, name: s.project.name, kind: s.project.kind, duration: round(projectDuration(s.project)) }, playhead: round(usePlayback.getState().t), selection: s.selection, saved: s.save, kitAssets: useLibrary.getState().kit.length, importedMedia: useLibrary.getState().user.length } },
   list_formats: () => FORMATS.map(({ id, name, w, h, kind, use }) => ({ id, name, width: w, height: h, kind, use })),
-  list_templates: () => TEMPLATES.map(t => ({ id: t.id, name: t.name, about: t.about, for: t.for, duration: t.dur, params: t.params.map(p => ({ key: p.key, what: p.name, type: p.type, default: p.def })) })),
+  list_templates: () => TEMPLATES.map(t => ({ id: t.id, name: t.name, about: t.about, for: t.for, duration: t.dur, params: t.params.map(p => ({ key: p.key, what: p.name, type: p.type, default: p.def, ...(p.options && { options: p.options.map(o => o[0]) }) })) })),
   list_heroes: () => useLibrary.getState().heroes.map(h => ({ ...h, assets: useLibrary.getState().kit.filter(a => a.heroes.includes(h.id)).length })),
   search_assets: q => {
     const { kit, user } = useLibrary.getState(), all = searchAssets([...user, ...kit], { query: q.query, type: q.type, cat: q.category, hero: q.hero }), from = q.offset ?? 0, n = clamp(q.limit ?? 30, 1, 100)
@@ -158,6 +162,15 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   redo: () => { current(); redo(); return { ok: true } },
   select: q => { const p = current(); (q.ids ?? []).forEach((id: string) => need(p, id)); select(q.ids ?? []); return { ok: true } },
   seek: q => { current(); seek(num(q.time, 'time')); return { playhead: usePlayback.getState().t } },
+  get_brand: () => brandNow(),
+  set_brand: q => {
+    const was = useBrand.getState(), next = readBrand({ ...was, ...q })
+    for (const k of ['color', 'color2'] as const) if (q[k] && !next[k]) throw new Error(`${k} must be a colour like #7a2bff, or "" for none`)
+    if (q.logo && (!next.logo || getAsset(next.logo)?.type !== 'image')) throw new Error(`"${q.logo}" is not an imported image. Use import_media first and pass its asset`)
+    if (q.apply) current()
+    saveBrand(next)
+    return { ...brandNow(), ...(q.apply && { scenesChanged: change(brandProject).length }) }
+  },
   asset_preview: async q => {
     const a = getAsset(q.asset)
     if (!a) throw new Error(`Unknown asset "${q.asset}"`)

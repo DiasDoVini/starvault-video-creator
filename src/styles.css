@@ -506,3 +506,15 @@ button.lane-head { display: grid; place-items: center; align-content: center; ga
   .seg button { padding-inline: 11px } .link-state { padding: 16px } .link-state .gem { display: none } .agents main { padding-block: 32px 60px }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important } }
+
+/* ---------- channel brand ---------- */
+.dialog .brand-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 22px; justify-items: stretch; align-items: start }
+.brand-form footer { grid-column: 1 / -1 }
+.brand-fields, .brand-preview { display: grid; gap: 12px; min-width: 0 }
+.brand-logo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.brand-logo .pic { display: grid; place-items: center; width: 64px; height: 64px; padding: 5px; border: 1px solid var(--line2); background: var(--raise); color: var(--mute) }
+.brand-logo img { max-width: 52px; max-height: 52px }
+@media (max-width: 620px) {
+  .dialog .brand-form { grid-template-columns: minmax(0, 1fr) }
+  .brand-preview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; order: -1 }
+}
