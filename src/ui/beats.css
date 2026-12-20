@@ -1,0 +1,12 @@
+/* The sound on the clips, the beats on the ruler, and the beat panel. */
+.wave { position: absolute; bottom: 0; height: 100%; pointer-events: none }
+.clip.video .wave { height: 20px; background: #0b071880 }
+.beat-ruler { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none }
+.beat-box { display: grid; gap: 9px; padding-top: 12px; border-top: 1px solid var(--line) }
+.beat-box :is(h4, p) { margin: 0 }
+.beat-box h4 { font-size: 14px; font-weight: 650 }
+.beat-box .row { gap: 6px } .beat-box .btn { white-space: normal }
+.beat-tempo { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: end }
+.beat-cut { padding: 12px 16px }
+/* the open menu goes over the layer names and the ruler */
+.add-tracks:has(.menu-list) { z-index: 9 }

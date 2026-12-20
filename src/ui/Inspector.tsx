@@ -8,6 +8,7 @@ import { TEMPLATES, updateScene } from '../model/templates'
 import { getAsset, refOf, useLibrary } from '../store/library'
 import { toRoute } from '../model/route'
 import { Align } from './Align'
+import { BeatPanel, CutButton } from './Beats'
 import { addText } from './Library'
 import { DuckRange } from './Record'
 import { RouteFields } from './Route'
@@ -83,7 +84,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
     {scene.length > 1 && <div className="scene-bar"><Icon name="group" size={16} /><span>{c.tpl ? tr('Part of a scene', 'Parte de uma cena') : tr('Part of a group', 'Parte de um grupo')}</span>{clips.length < scene.length && <button type="button" className="link" onClick={() => select(scene.map(x => x.id))}>{tr('Select all', 'Selecionar tudo')}</button>}<button type="button" className="link" onClick={() => edit(d => { for (const x of d.tracks.flatMap(t => t.clips)) if (x.group === c.group) delete x.group })} hidden={!one}>{tr('Ungroup', 'Desagrupar')}</button></div>}
     {scene.some(x => x.board) && <div className="section-in"><button type="button" className="btn primary" onClick={() => openBoard(c.group)}>{tr('Edit the board', 'Editar a prancheta')}</button></div>}
     {scene.length > 1 && !one && <><SceneChoices list={scene} /><SceneText p={p} list={scene} /></>}
-    {!one && <Align p={p} ids={ids} />}
+    {!one && <Align p={p} ids={ids} />}{!one && video && <CutButton p={p} ids={ids} />}
     {one && a?.item && <ItemInfo a={a} />}
 
     {all('text') && <Section title={tr('Text', 'Texto')}>
@@ -142,6 +143,7 @@ function ClipPanel({ p, clips }: { p: Project; clips: Clip[] }) {
       <Range label={tr('Volume', 'Volume')} value={c.volume} onChange={v => set(x => { x.volume = v }, 'vol')} {...end} />
       <div className="pair"><Num label={tr('Fade in', 'Subida')} unit="s" value={c.fadeIn} step={0.1} digits={1} min={0} max={60} onChange={v => set(x => { x.fadeIn = v }, 'fi')} {...end} /><Num label={tr('Fade out', 'Descida')} unit="s" value={c.fadeOut} step={0.1} digits={1} min={0} max={60} onChange={v => set(x => { x.fadeOut = v }, 'fo')} {...end} /></div>
       <Check label={tr('This is a narration', 'Isto é uma narração')} value={!!c.voice} onChange={v => set(x => { if (v) x.voice = true; else delete x.voice })} />{c.voice && <DuckRange />}
+      {one && !c.voice && c.asset && <BeatPanel key={c.id} c={c} />}
     </Section>}
 
     {visual && <Section title={tr('Look', 'Aparência')} open={!video && !all('text')}>
