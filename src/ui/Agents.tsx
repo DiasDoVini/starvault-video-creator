@@ -3,13 +3,14 @@ import { connect, disconnect, parsePairing, useLink } from '../agent/link'
 import { tr, useLang } from '../i18n'
 import { Header } from './Home'
 import { Icon, toast } from './bits'
+import { usePhone } from './screen'
 
 interface Info { version: string; bytes: number; tools: { name: string; description: string }[] }
 const BASE = new URL(`${import.meta.env.BASE_URL}mcp/`, location.href).href
 const Code = ({ children }: { children: string }) => <div className="code"><pre><code>{children}</code></pre><button type="button" className="btn small" onClick={() => navigator.clipboard.writeText(children).then(() => toast(tr('Copied', 'Copiado'))).catch(() => toast(tr('Select the text and copy it', 'Selecione o texto e copie'), { bad: true }))}>{tr('Copy', 'Copiar')}</button></div>
 
 export function Agents() {
-  const link = useLink(), [info, setInfo] = useState<Info | null>(null), [text, setText] = useState(''), [tab, setTab] = useState<'code' | 'desktop' | 'other'>('code'), { lang } = useLang()
+  const link = useLink(), [info, setInfo] = useState<Info | null>(null), [text, setText] = useState(''), [tab, setTab] = useState<'code' | 'desktop' | 'other'>('code'), { lang } = useLang(), phone = usePhone()
   useEffect(() => { document.title = tr('For agents · Starvault Video Creator', 'Para agentes · Starvault Video Creator'); fetch(`${BASE}info.json`).then(r => (r.ok ? r.json() : null)).then(setInfo).catch(() => {}) }, [])
   const pair = (e: React.FormEvent) => { e.preventDefault(); const p = parsePairing(text.trim()); if (p) { connect(p); setText('') } else toast(tr('That is not a pairing link. Ask the agent to run open_editor and paste the link it gets.', 'Isso não é um link de conexão. Peça para o agente executar open_editor e cole o link que ele receber.'), { bad: true }) }
   const states = { off: tr('No agent connected', 'Nenhum agente conectado'), connecting: tr('Connecting', 'Conectando'), on: tr('Agent connected', 'Agente conectado'), lost: tr('Waiting for the MCP server on this computer', 'Aguardando o servidor MCP neste computador') }
@@ -17,6 +18,7 @@ export function Agents() {
     <h1>{tr('Let an agent edit with you', 'Deixe um agente editar com você')}</h1>
     <p className="lead">{tr('The MCP server runs on your computer and drives this editor in your browser. You see every change on the timeline and can undo it.', 'O servidor MCP roda no seu computador e controla este editor no navegador. Você vê cada mudança na linha do tempo e pode desfazer.')}</p>
 
+    {phone && link.state === 'off' && <p className="banner">{tr('This part needs a computer. Open this page there to connect an agent.', 'Esta parte precisa de um computador. Abra esta página nele para conectar um agente.')}</p>}
     <section className={`link-state ${link.state}`}><i className="gem" /><div><strong>{link.state === 'lost' && link.blocked ? tr('The browser is blocking the connection', 'O navegador está bloqueando a conexão') : states[link.state]}</strong>
       {link.state === 'on' && <p>{link.busy ? `${tr('Running', 'Executando')} ${link.busy}${link.progress ? ` ${Math.round(link.progress * 100)}%` : ''}` : tr('Keep this tab open while the agent works.', 'Mantenha esta aba aberta enquanto o agente trabalha.')}</p>}
       {link.state === 'lost' && <p>{link.blocked ? tr('This site is not allowed to reach apps on this computer. Click the icon to the left of the address, allow access to this device or local network, and the page connects by itself.', 'Este site não tem permissão para acessar apps deste computador. Clique no ícone à esquerda do endereço, permita o acesso a este dispositivo ou à rede local, e a página se conecta sozinha.') : tr('It reconnects by itself when your agent starts the server. If the browser asks for access to devices on this computer, allow it.', 'A conexão volta sozinha quando o agente iniciar o servidor. Se o navegador pedir acesso a dispositivos deste computador, permita.')}</p>}

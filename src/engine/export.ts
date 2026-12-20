@@ -139,7 +139,7 @@ async function makeTarget(ext: string): Promise<{ target: StreamTarget | BufferT
   }
 }
 
-export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?: (done: number, info: { frame: number; frames: number }) => void, signal?: AbortSignal): Promise<{ blob: Blob; ext: string; codec: string }> {
+export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?: (done: number, info: { frame: number; frames: number }) => void, signal?: AbortSignal): Promise<{ blob: Blob; ext: string; codec: string; silent?: true }> {
   const total = projectDuration(p), from = Math.max(0, o.from ?? 0), to = Math.min(total, o.to ?? total), fps = o.fps ?? p.fps
   if (!(to > from)) throw new Error('The timeline is empty')
   if (!canExport()) throw new Error('This browser cannot encode video. Use a recent Chrome, Edge, Firefox or Safari')
@@ -191,12 +191,22 @@ export async function exportVideo(p: Project, o: ExportOptions = {}, onProgress?
     if (audio) while (mixed < to) { const end = Math.min(to, mixed + CHUNK); await audio.add(await mixer.chunk(mixed, end)); mixed = end }
     await output.finalize()
     const blob = await sink.done()
-    return { blob: blob.type ? blob : new Blob([blob], { type: `video/${ext}` }), ext, codec: audioCodec ? `${codec} + ${audioCodec}` : codec }
+    return { blob: blob.type ? blob : new Blob([blob], { type: `video/${ext}` }), ext, codec: audioCodec ? `${codec} + ${audioCodec}` : codec, ...(mixer.clips.length && !audioCodec && { silent: true as const }) }
   } catch (e) {
     if (output.state !== 'finalized' && output.state !== 'canceled') await output.cancel().catch(() => {})
     await sink.drop()
     throw e
   } finally { await Promise.all([...readers.values()].map(r => r.close().catch(() => {}))); await mixer.close() }
+}
+/** Opens the system's share sheet, where a phone can save to the gallery or send straight to an app. */
+export const canShare = (blob: Blob, name: string) => !!navigator.canShare?.({ files: [new File([blob], name, { type: blob.type })] })
+export const share = (blob: Blob, name: string) => navigator.share({ files: [new File([blob], name, { type: blob.type })] }).catch((e: Error) => { if (e.name !== 'AbortError') throw e })
+/** A phone that turns its screen off also stops the export. */
+export async function keepAwake(): Promise<() => void> {
+  let lock: WakeLockSentinel | null = null, over = false
+  const ask = async () => { if (!over && !document.hidden) lock = await navigator.wakeLock?.request('screen').catch(() => null) ?? null }
+  document.addEventListener('visibilitychange', ask); await ask()
+  return () => { over = true; document.removeEventListener('visibilitychange', ask); void lock?.release().catch(() => {}) }
 }
 export function download(blob: Blob, name: string) {
   const a = document.createElement('a'), url = URL.createObjectURL(blob)

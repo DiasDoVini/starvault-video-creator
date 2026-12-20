@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { buildClip } from '../commands'
 import { renderStill } from '../engine/export'
+import { player } from '../engine/player'
 import { itemFacts, nameOf, tr, useLang } from '../i18n'
 import { clipEnd, defaultText, fmtTime, insertClip, newProject, parseSrt, patchClip, projectDuration, newClip, addTrack } from '../model/ops'
 import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
@@ -8,6 +9,7 @@ import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
 import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { Icon, IconButton, oops, toast } from './bits'
+import { isPhone, usePhone } from './screen'
 
 /* ---------- putting things on the timeline ---------- */
 export interface Where { start?: number; track?: string; x?: number; y?: number }
@@ -24,14 +26,24 @@ function place(input: Record<string, unknown>, at: Where = {}) {
   select([id])
   if (isVideo && at.start === undefined) seek(start)
 }
-export const addAsset = (a: Asset, at?: Where) => { try { place({ asset: refOf(a), type: a.type, name: nameOf(a) }, at) } catch (e) { oops(e) } }
+export const addAsset = (a: Asset, at?: Where) => { try { place({ asset: refOf(a), type: a.type, name: nameOf(a) }, at); if (a.type === 'audio' && isPhone()) toast(tr(`${nameOf(a)} added to the timeline`, `${nameOf(a)} entrou na linha do tempo`)) } catch (e) { oops(e) } }
 export const addText = (style: Partial<NonNullable<Clip['text']>> & { text: string }, extra: Record<string, unknown> = {}) => { const p = useEditor.getState().project; if (p) { const u = Math.min(p.width, p.height) / 1080; place({ type: 'text', name: style.text, ...extra, text: { ...style, size: (style.size ?? 120) * u, strokeWidth: (style.strokeWidth ?? 0) * u, bgPad: (style.bgPad ?? 24) * u, glowSize: (style.glowSize ?? 0) * u } }) } }
 const samples = (id: string) => (useLang.getState().lang === 'pt' ? samplesPt(id) : {})
-export function addTemplate(id: string, start = usePlayback.getState().t) {
+/** Where the last scene ended, and where the playhead was left to show it. */
+let after: { project: string; shown: number; end: number } | null = null
+export function addTemplate(id: string, at?: number) {
+  const now = usePlayback.getState().t, open = useEditor.getState().project
+  // scenes picked one after the other follow each other, unless the playhead was moved in between
+  const start = at ?? (after && after.project === open?.id && after.shown === now ? after.end : now)
   const { kit, heroes } = useLibrary.getState(); let ids: string[] = []
   endMerge()
   edit(p => { ids = applyTemplate(p, { assets: kit, heroes }, id, p.kind === 'image' ? 0 : start, samples(id)) })
   endMerge(); select(ids)
+  const p = useEditor.getState().project
+  if (!p || p.kind === 'image') return
+  // a scene starts empty and animates in, so the playhead goes to a moment where it can be seen
+  const clips = p.tracks.flatMap(t => t.clips).filter(c => ids.includes(c.id) && c.type !== 'audio'), end = Math.max(...clips.map(clipEnd)), from = Math.min(...clips.map(c => c.start)), shown = Math.round((from + (end - from) * 0.6) * p.fps) / p.fps
+  player.pause(); seek(shown); after = { project: p.id, shown, end }
 }
 export async function importFiles(files: Iterable<File>, at?: Where) {
   for (const f of files) {
@@ -94,7 +106,7 @@ const TEXTS: { en: string; pt: string; style: Partial<NonNullable<Clip['text']>>
 export function Library() {
   const [tab, setTab] = useState<Tab>('scenes'), [cat, setCat] = useState(''), [hero, setHero] = useState(''), [kind, setKind] = useState(''), [q, setQ] = useState(''), query = useDeferredValue(q.trim())
   const { kit, user, heroes, ready } = useLibrary(), project = useEditor(s => s.project), picker = useRef<HTMLInputElement>(null), still = project?.kind === 'image', tall = !!project && project.height > project.width * 1.1
-  const tabs = TABS.filter(t => !still || t[0] !== 'sounds')
+  const phone = usePhone(), tabs = TABS.filter(t => !still || t[0] !== 'sounds')
   const items = tab === 'images' && (!cat || cat === 'item')
   const list = useMemo(() => {
     if (query) return searchAssets([...user, ...kit], { query }).filter(a => !still || a.type !== 'audio')
@@ -118,7 +130,7 @@ export function Library() {
         {!query && tab === 'scenes' && <ul className={`scene-list ${tall ? 'tall' : ''}`}>{scenes.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => addTemplate(t.id)}><TemplateThumb id={t.id} tall={tall} /><strong>{nameOf(t)}</strong></button></li>)}</ul>}
         {!query && tab === 'text' && <><div className="text-list">{TEXTS.map(t => <button type="button" key={t.en} onClick={() => addText({ ...t.style, text: tr(t.en, t.pt) })}><TextSample style={t.style} text={tr(t.en, t.pt)} /></button>)}</div>
           <h3>{tr('Shapes', 'Formas')}</h3><div className="shape-list">{SHAPES.map(k => <button type="button" key={k} aria-label={k} title={k} onClick={() => project && place({ type: 'shape', name: k, w: Math.min(project.width, project.height) * (k === 'slant' || k === 'line' ? 0.6 : 0.4), h: Math.min(project.width, project.height) * (k === 'line' ? 0.01 : k === 'slant' ? 0.14 : 0.4), shape: { kind: k, fill: '#7a2bff' } })}><i className={`shape-${k}`} /></button>)}</div></>}
-        {tab === 'mine' && !query && <div className="import"><button type="button" className="btn primary" onClick={() => picker.current?.click()}><Icon name="plus" size={17} />{tr('Import files', 'Importar arquivos')}</button><p className="hint">{tr('Videos, images, sounds and .srt captions. You can also drop them anywhere in the editor.', 'Vídeos, imagens, sons e legendas .srt. Você também pode soltar os arquivos em qualquer lugar do editor.')}</p>
+        {tab === 'mine' && !query && <div className="import"><button type="button" className="btn primary" onClick={() => picker.current?.click()}><Icon name="plus" size={17} />{tr('Import files', 'Importar arquivos')}</button><p className="hint">{phone ? tr('Videos, images, sounds and .srt captions from this device.', 'Vídeos, imagens, sons e legendas .srt deste aparelho.') : tr('Videos, images, sounds and .srt captions. You can also drop them anywhere in the editor.', 'Vídeos, imagens, sons e legendas .srt. Você também pode soltar os arquivos em qualquer lugar do editor.')}</p>
           <input ref={picker} type="file" multiple hidden accept="video/*,image/*,audio/*,.mkv,.srt" onChange={e => { void importFiles([...(e.target.files ?? [])]); e.target.value = '' }} /></div>}
         {(query || !['scenes', 'text'].includes(tab)) && (list.length ? <ul className={`assets ${tab === 'sounds' && !query ? 'rows' : ''}`}>{list.slice(0, 240).map(a => <AssetCard key={refOf(a)} a={a} />)}</ul>
           : ready && (query || tab !== 'mine') && <p className="empty">{query ? tr(`Nothing matches “${query}”.`, `Nada encontrado para “${query}”.`) : tr('Nothing in this category for this hero.', 'Nada nesta categoria para este herói.')}</p>)}
@@ -139,7 +151,7 @@ function AssetCard({ a }: { a: Asset }) {
     await deleteMedia(a.id).catch(oops)
   }
   return <li className={`asset ${a.type}`}>
-    <button type="button" draggable onDragStart={e => { e.dataTransfer.setData('text/x-starvault', refOf(a)); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => addAsset(a)} title={a.item ? `${name}\n${itemFacts(a.item)}\n${tr(a.item.text, a.item.textPt)}` : name}
+    <button type="button" draggable={!isPhone()} onDragStart={e => { e.dataTransfer.setData('text/x-starvault', refOf(a)); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => addAsset(a)} title={a.item ? `${name}\n${itemFacts(a.item)}\n${tr(a.item.text, a.item.textPt)}` : name}
       onPointerMove={e => { if (a.strip) { const r = e.currentTarget.getBoundingClientRect(); setAt(Math.min(9, Math.floor(((e.clientX - r.left) / r.width) * 10))) } }} onPointerLeave={() => setAt(null)}>
       <span className={`pic ${clear ? 'clear' : ''}`}>{a.type === 'audio' ? <Peaks peaks={a.peaks ?? []} /> : a.thumb && <img src={a.thumb} alt="" loading="lazy" />}
         {at !== null && a.strip && <i className="scrubber" style={{ backgroundImage: `url("${a.strip}")`, backgroundPositionX: `${(at / 9) * 100}%` }} />}

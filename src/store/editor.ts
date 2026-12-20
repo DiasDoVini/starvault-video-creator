@@ -12,8 +12,11 @@ interface EditorState {
   /** Another tab took this project over. */
   stolen: boolean
   zoom: number; snap: boolean; guides: boolean
+  /** On a phone, what sits under the preview. */
+  pane: Pane
 }
-export const useEditor = create<EditorState>(() => ({ project: null, selection: [], past: [], future: [], save: 'saved', stolen: false, zoom: 60, snap: true, guides: false }))
+export type Pane = 'library' | 'stage' | 'inspector'
+export const useEditor = create<EditorState>(() => ({ project: null, selection: [], past: [], future: [], save: 'saved', stolen: false, zoom: 60, snap: true, guides: false, pane: 'stage' }))
 /** The playhead changes on every frame, so it has its own store. */
 export const usePlayback = create<{ t: number; playing: boolean }>(() => ({ t: 0, playing: false }))
 
@@ -89,7 +92,8 @@ export async function openProject(id: string, steal = false): Promise<'ok' | 'mi
   if (!row) { release?.(); return 'missing' }
   mergeKey = ''
   usePlayback.setState({ t: 0, playing: false })
-  set({ project: readProject(row.project), selection: [], past: [], future: [], save: 'saved', stolen: false })
+  const project = readProject(row.project)
+  set({ project, selection: [], past: [], future: [], save: 'saved', stolen: false, pane: project.tracks.some(t => t.clips.length) ? 'stage' : 'library' })
   return 'ok'
 }
 export async function closeProject() {

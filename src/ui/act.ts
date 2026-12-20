@@ -51,13 +51,22 @@ export function duplicate() { const p = current(); if (!p) return; const l = inO
 export function shift(c: Clip, dx: number, dy: number) { c.x += dx; c.y += dy; c.keys.x?.forEach(k => (k.v += dx)); c.keys.y?.forEach(k => (k.v += dy)) }
 export function nudge(dx: number, dy: number) { const ids = chosen().filter(f => !f.track.locked).map(f => f.clip.id); if (ids.length) edit(p => ids.forEach(id => shift(findClip(p, id)!.clip, dx, dy)), 'nudge') }
 
-/** Follows the pointer from a pointerdown. Movement under 3 px counts as a click. */
-export function drag(e: React.PointerEvent, move: (dx: number, dy: number, ev: PointerEvent) => void, end?: (moved: boolean, ev: PointerEvent) => void) {
-  if (e.button !== 0) return
+/** Follows the pointer from a pointerdown. Movement under 3 px counts as a click. Returns a way to stop early. */
+export function drag(e: React.PointerEvent, move: (dx: number, dy: number, ev: PointerEvent) => void, end?: (moved: boolean, ev?: PointerEvent) => void) {
+  if (e.button !== 0) return () => false
   e.preventDefault(); e.stopPropagation()
   ;(document.activeElement as HTMLElement | null)?.blur?.()
   const x = e.clientX, y = e.clientY; let on = false
   const go = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; if (!on && Math.hypot(ev.clientX - x, ev.clientY - y) < 3) return; on = true; move(ev.clientX - x, ev.clientY - y, ev) }
-  const stop = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; removeEventListener('pointermove', go); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); end?.(on, ev) }
+  const stop = (ev?: PointerEvent) => { if (ev && ev.pointerId !== e.pointerId) return; removeEventListener('pointermove', go); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); end?.(on, ev) }
   addEventListener('pointermove', go); addEventListener('pointerup', stop); addEventListener('pointercancel', stop)
+  return () => { stop(); return on }
+}
+/** Fingers: a swipe scrolls, a tap is a tap, and holding still picks the thing up. */
+export function touch(e: React.PointerEvent, tap: () => void, hold?: () => void) {
+  const x = e.clientX, y = e.clientY
+  const off = () => { clearTimeout(timer); removeEventListener('pointermove', go); removeEventListener('pointerup', up); removeEventListener('pointercancel', off); removeEventListener('pointerdown', off, true) }
+  const go = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > 9) off() }, up = () => { off(); tap() }
+  const timer = hold ? setTimeout(() => { off(); navigator.vibrate?.(12); hold() }, 320) : undefined
+  addEventListener('pointermove', go); addEventListener('pointerup', up); addEventListener('pointercancel', off); addEventListener('pointerdown', off, true)
 }

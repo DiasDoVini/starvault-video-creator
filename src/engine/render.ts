@@ -1,6 +1,7 @@
 // The compositor. Preview, stills and export all draw through drawFrame, so they always match.
 import { EASES, clipEnd, valueAt } from '../model/ops'
 import type { Anim, Clip, Project, ShapeStyle, TextStyle } from '../model/types'
+import { filterFrame } from './filters'
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export interface Frame { img: CanvasImageSource; w: number; h: number }
@@ -123,7 +124,7 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   if (motion && c.animOut.dur > 0) applyAnim(m, c.animOut, (c.duration - lt) / c.animOut.dur, true, bw, bh)
   const alpha = valueAt(c, 'opacity', lt) * Math.max(0, Math.min(1, m.a))
   if (alpha <= 0.001 || m.wipe <= 0) return
-  const frame = c.type === 'video' || c.type === 'image' ? getFrame(c, lt) : null
+  let frame = c.type === 'video' || c.type === 'image' ? getFrame(c, lt) : null
   if ((c.type === 'video' || c.type === 'image') && !frame) return
   ctx.save()
   ctx.globalAlpha *= alpha
@@ -140,6 +141,10 @@ function drawClip(ctx: Ctx, c: Clip, lt: number, getFrame: GetFrame, W: number, 
   if (f.hue) parts.push(`hue-rotate(${f.hue}deg)`)
   if (blur > 0.2) parts.push(`blur(${blur.toFixed(2)}px)`)
   if (parts.length && 'filter' in ctx) ctx.filter = parts.join(' ')
+  else if (parts.length && frame) {
+    const kx = c.w / frame.w, ky = c.h / frame.h, full = frame.w * (c.fit === 'cover' ? Math.max(kx, ky) : c.fit === 'contain' ? Math.min(kx, ky) : kx) * scaleOf(ctx)
+    frame = filterFrame(frame, f, blur * Math.min(1, frame.w / full), full)
+  }
   const body = () => {
     if (c.type === 'text') drawText(ctx, c)
     else if (c.type === 'shape') drawShape(ctx, c)

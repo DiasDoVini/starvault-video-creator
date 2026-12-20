@@ -6,8 +6,9 @@ import { tr } from '../i18n'
 import { findClip, fmtTime, projectDuration, setAnimated, valueAt } from '../model/ops'
 import type { Clip, Project } from '../model/types'
 import { edit, endMerge, select, useEditor, usePlayback } from '../store/editor'
-import { drag, pickClip, shift } from './act'
+import { drag, pickClip, shift, touch } from './act'
 import { IconButton, oops } from './bits'
+import { isPhone, useTouch } from './screen'
 
 interface Box { x: number; y: number; w: number; h: number; r: number; s: number }
 const boxOf = (c: Clip, lt: number): Box => { const b = clipBox(c), s = valueAt(c, 'scale', lt); return { x: valueAt(c, 'x', lt), y: valueAt(c, 'y', lt), w: b.w * s, h: b.h * s, r: valueAt(c, 'rotation', lt), s } }
@@ -18,12 +19,17 @@ function around(boxes: Box[]) {
   return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) }
 }
 let serial = 0
+/** Goes to the settings of a clip. Text is ready to be typed over. */
+function open(c: Clip) {
+  select([c.id]); useEditor.setState({ pane: 'inspector' })
+  if (c.type === 'text') setTimeout(() => { const el = document.getElementById('clip-text') as HTMLTextAreaElement | null; el?.focus(); el?.select() }, 50)
+}
 
 export function Stage() {
   const p = useEditor(s => s.project)!, guides = useEditor(s => s.guides), wrap = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 })
   const canvas = useCallback((el: HTMLCanvasElement | null) => player.attach(el), [])
   useEffect(() => {
-    const fit = () => { const r = wrap.current!.getBoundingClientRect(), pad = 16, k = Math.min((r.width - pad * 2) / p.width, (r.height - pad * 2) / p.height); setSize({ w: Math.max(40, p.width * k), h: Math.max(40, p.height * k) }) }
+    const fit = () => { const r = wrap.current!.getBoundingClientRect(), pad = isPhone() ? 8 : 16, k = Math.min((r.width - pad * 2) / p.width, (r.height - pad * 2) / p.height); setSize({ w: Math.max(40, p.width * k), h: Math.max(40, p.height * k) }) }
     const ro = new ResizeObserver(fit); ro.observe(wrap.current!); fit()
     return () => ro.disconnect()
   }, [p.width, p.height])
@@ -42,7 +48,8 @@ const Guides = ({ p }: { p: Project }) => p.height > p.width * 1.3
   : <div className="guides"><i className="safe" /><i className="third v" /><i className="third h" /></div>
 
 function Overlay({ p, k }: { p: Project; k: number }) {
-  const t = usePlayback(s => (s.playing ? -1 : s.t)), selection = useEditor(s => s.selection), snap = useEditor(s => s.snap), [lines, setLines] = useState<{ x?: number; y?: number }>({}), [over, setOver] = useState<string | null>(null), root = useRef<HTMLDivElement>(null)
+  const t = usePlayback(s => (s.playing ? -1 : s.t)), selection = useEditor(s => s.selection), snap = useEditor(s => s.snap), [lines, setLines] = useState<{ x?: number; y?: number }>({}), [over, setOver] = useState<string | null>(null), root = useRef<HTMLDivElement>(null), fingerTouch = useTouch()
+  const hand = useRef<{ fingers: Map<number, { x: number; y: number }>; before: string[]; stop?: () => boolean; tap?: { id: string; at: number } }>({ fingers: new Map(), before: [] }).current
   const dur = projectDuration(p), at = t >= dur && dur ? dur - 0.001 : t
   const live = t < 0 ? [] : activeItems(p, at).filter(i => !p.tracks.find(x => x.clips.includes(i.clip))?.locked)
   const point = (e: { clientX: number; clientY: number }) => { const r = root.current!.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k] }
@@ -54,15 +61,55 @@ function Overlay({ p, k }: { p: Project; k: number }) {
   const items = live.filter(i => selection.includes(i.clip.id)), boxes = items.map(i => boxOf(i.clip, i.lt)), one = items.length === 1 && selection.length === 1 ? items[0] : null
   const many = items.length > 1 ? around(boxes) : null
 
+  /** Two fingers move, resize and turn what was selected before they came down. */
+  const pinch = () => {
+    const moved = hand.stop?.()
+    if (!moved && hand.before.length) select(hand.before)
+    const { project: base, selection: ids } = useEditor.getState(), list = activeItems(base!, at).filter(i => ids.includes(i.clip.id) && !base!.tracks.find(t => t.clips.includes(i.clip))?.locked)
+    if (!list.length) return
+    const read = () => { const [a, b] = [...hand.fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), a: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI } }
+    const from = read(), key = `pinch${++serial}`, frame = around(list.map(i => boxOf(i.clip, i.lt))), cx = (frame.l + frame.r) / 2, cy = (frame.t + frame.b) / 2, only = list.length === 1 && ids.length === 1 ? list[0] : null
+    let turning = false
+    const go = () => {
+      if (hand.fingers.size < 2) return
+      const now = read(), f = now.d / from.d, dx = (now.x - from.x) / k, dy = (now.y - from.y) / k, angle = ((now.a - from.a + 540) % 360) - 180
+      if (Math.abs(angle) > 10) turning = true // a plain resize should not tilt the picture
+      edit(d => { for (const { clip, lt } of list) {
+        const c = findClip(d, clip.id)!.clip
+        if (only) {
+          setAnimated(c, 'scale', Math.max(0.02, valueAt(clip, 'scale', lt) * f), lt); setAnimated(c, 'x', valueAt(clip, 'x', lt) + dx, lt); setAnimated(c, 'y', valueAt(clip, 'y', lt) + dy, lt)
+          if (turning) { let r = ((valueAt(clip, 'rotation', lt) + angle + 540) % 360) - 180; const near = Math.round(r / 45) * 45; if (snap && Math.abs(r - near) < 4) r = near; setAnimated(c, 'rotation', Math.round(r * 10) / 10, lt) }
+          continue
+        }
+        c.scale *= f; c.keys.scale?.forEach(q => (q.v *= f)); c.x = cx + (c.x - cx) * f + dx; c.y = cy + (c.y - cy) * f + dy; c.keys.x?.forEach(q => (q.v = cx + (q.v - cx) * f + dx)); c.keys.y?.forEach(q => (q.v = cy + (q.v - cy) * f + dy))
+      } }, key, base!)
+    }
+    const end = () => { if (hand.fingers.size > 1) return; removeEventListener('pointermove', go); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); endMerge() }
+    addEventListener('pointermove', go); addEventListener('pointerup', end); addEventListener('pointercancel', end)
+  }
+  /** Keeps track of the fingers on the canvas. Says whether this one started a pinch. */
+  const finger = (e: React.PointerEvent) => {
+    const { fingers } = hand
+    if (!fingers.size) hand.before = useEditor.getState().selection
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const go = (ev: PointerEvent) => { if (fingers.has(ev.pointerId) && ev.pointerId === e.pointerId) fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }) }
+    const end = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; fingers.delete(ev.pointerId); removeEventListener('pointermove', go, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true) }
+    addEventListener('pointermove', go, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true)
+    if (fingers.size === 2) pinch()
+    return fingers.size > 1
+  }
   const down = (e: React.PointerEvent) => {
     if (usePlayback.getState().playing) { player.pause(); return }
+    const byTouch = e.pointerType !== 'mouse'
+    if (byTouch && finger(e)) return
     const [x, y] = point(e), c = hit(x, y), add = e.shiftKey || e.ctrlKey || e.metaKey
-    if (!c) { if (!add) select([]); return }
+    hand.stop = undefined
+    if (!c) { if (byTouch) touch(e, () => select([])); else if (!add) select([]); return }
     const had = selection.includes(c.id)
     pickClip(p, c.id, add)
     const ids = useEditor.getState().selection, base = useEditor.getState().project!, moving = activeItems(base, at).filter(i => ids.includes(i.clip.id)), key = `move${++serial}`
     const frame = moving.length ? around(moving.map(i => boxOf(i.clip, i.lt))) : null
-    drag(e, (px, py, ev) => {
+    hand.stop = drag(e, (px, py, ev) => {
       let dx = px / k, dy = py / k
       if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
       const l: typeof lines = {}
@@ -74,7 +121,10 @@ function Overlay({ p, k }: { p: Project; k: number }) {
       }
       setLines(l)
       edit(d => { for (const id of ids) { const f = findClip(d, id); if (!f || f.track.locked || f.track.kind !== 'visual') continue; if (ids.length === 1) { const b0 = moving[0]; if (dx || f.clip.keys.x) setAnimated(f.clip, 'x', valueAt(b0.clip, 'x', b0.lt) + dx, b0.lt); if (dy || f.clip.keys.y) setAnimated(f.clip, 'y', valueAt(b0.clip, 'y', b0.lt) + dy, b0.lt) } else shift(f.clip, dx, dy) } }, key, base)
-    }, moved => { setLines({}); endMerge(); if (!moved && had && !add && ids.length > 1) select([c.id]) })
+    }, moved => { setLines({}); endMerge(); if (!moved && had && !add && ids.length > 1) select([c.id])
+      if (!byTouch || moved || hand.fingers.size > 1) return
+      const last = hand.tap; hand.tap = { id: c.id, at: performance.now() }
+      if (last?.id === c.id && hand.tap.at - last.at < 350) { hand.tap = undefined; open(c) } })
   }
   const scaleFrom = (e: React.PointerEvent, cx: number, cy: number) => {
     const base = useEditor.getState().project!, ids = selection, key = `scale${++serial}`, [x0, y0] = point(e), d0 = Math.max(4 / k, Math.hypot(x0 - cx, y0 - cy))
@@ -102,13 +152,15 @@ function Overlay({ p, k }: { p: Project; k: number }) {
     }, endMerge)
   }
   const css = (b: Box) => ({ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k, transform: `translate(-50%, -50%) rotate(${b.r}deg)` })
+  // on a small item the side handles would leave nowhere to put the finger
+  const sides = !one || !fingerTouch ? [true, true] : [boxes[0].h * k > 90, boxes[0].w * k > 90]
   const tip = over && !selection.includes(over) ? live.find(i => i.clip.id === over) : null
-  return <div className="overlay" ref={root} onPointerDown={down} onPointerMove={e => { if (e.buttons) return; const [x, y] = point(e); setOver(hit(x, y)?.id ?? null) }} onPointerLeave={() => setOver(null)}
-    onDoubleClick={e => { const [x, y] = point(e), c = hit(x, y); if (c) { select([c.id]); if (c.type === 'text') requestAnimationFrame(() => { const el = document.getElementById('clip-text') as HTMLTextAreaElement | null; el?.focus(); el?.select() }) } }} style={{ cursor: over ? 'move' : 'default' }}>
+  return <div className="overlay" ref={root} onPointerDown={down} onPointerMove={e => { if (e.buttons || e.pointerType !== 'mouse') return; const [x, y] = point(e); setOver(hit(x, y)?.id ?? null) }} onPointerLeave={() => setOver(null)}
+    onDoubleClick={e => { const [x, y] = point(e), c = hit(x, y); if (c) open(c) }} style={{ cursor: over ? 'move' : 'default' }}>
     {tip && <div className="hover-box" style={css(boxOf(tip.clip, tip.lt))} />}
     {items.map((i, n) => <div key={i.clip.id} className={`sel-box ${one ? '' : 'part'}`} style={css(boxes[n])}>
       {one && <>{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => <i key={`${x}${y}`} className="h corner" style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%`, cursor: x * y > 0 ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={e => scaleFrom(e, boxes[0].x, boxes[0].y)} />)}
-        {([[1, 0], [-1, 0], ...(one.clip.type === 'text' ? [] : [[0, 1], [0, -1]])] as number[][]).map(([x, y]) => <i key={`s${x}${y}`} className={`h ${x ? 'vert' : 'horz'}`} style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%` }} onPointerDown={e => side(e, x, y)} />)}
+        {([[1, 0], [-1, 0], ...(one.clip.type === 'text' ? [] : [[0, 1], [0, -1]])] as number[][]).filter(([x]) => sides[x ? 0 : 1]).map(([x, y]) => <i key={`s${x}${y}`} className={`h ${x ? 'vert' : 'horz'}`} style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%` }} onPointerDown={e => side(e, x, y)} />)}
         <i className="h turn" onPointerDown={rotate} /></>}</div>)}
     {many && <div className="sel-box" style={css({ x: (many.l + many.r) / 2, y: (many.t + many.b) / 2, w: many.r - many.l, h: many.b - many.t, r: 0, s: 1 })}>{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => <i key={`${x}${y}`} className="h corner" style={{ left: `${50 + x * 50}%`, top: `${50 + y * 50}%`, cursor: x * y > 0 ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={e => scaleFrom(e, (many.l + many.r) / 2, (many.t + many.b) / 2)} />)}</div>}
     {lines.x !== undefined && <i className="line-x" style={{ left: lines.x * k }} />}{lines.y !== undefined && <i className="line-y" style={{ top: lines.y * k }} />}

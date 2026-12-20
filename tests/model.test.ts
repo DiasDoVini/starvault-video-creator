@@ -1,3 +1,4 @@
+import { colorMatrix } from '../src/engine/filters'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { clipEnd, dropClip, findClip, insertClip, moveClips, newClip, newProject, parseSrt, patchClip, projectDuration, readProject, removeClips, resizeProject, sampleKeys, setKey, setSpeed, splitClip, trimClip, valueAt } from '../src/model/ops'
@@ -116,4 +117,13 @@ it('draws entrances and transitions as finished in an image, where time stands s
     drawFrame(ctx as never, p, 0, () => null); return fills
   }
   expect(drawn('image')).toBeGreaterThan(0); expect(drawn('video')).toBe(0)
+})
+
+it('the colour filters for browsers without canvas filters follow the CSS definitions', () => {
+  const plain = { brightness: 1, contrast: 1, saturation: 1, hue: 0 }, on = (f: Partial<typeof plain>, c: number[]) => { const m = colorMatrix({ ...plain, ...f }); return [0, 1, 2].map(r => +(m[r * 4] * c[0] + m[r * 4 + 1] * c[1] + m[r * 4 + 2] * c[2] + m[r * 4 + 3]).toFixed(3)) }
+  expect(on({}, [0.2, 0.5, 0.9])).toEqual([0.2, 0.5, 0.9])
+  expect(on({ brightness: 0.5 }, [0.2, 0.5, 0.9])).toEqual([0.1, 0.25, 0.45])
+  expect(on({ contrast: 2 }, [0.5, 0.25, 0.75])).toEqual([0.5, 0, 1])
+  expect(new Set(on({ saturation: 0 }, [1, 0, 0]))).toEqual(new Set([0.213]))
+  expect(on({ hue: 360 }, [0.2, 0.5, 0.9])).toEqual([0.2, 0.5, 0.9])
 })

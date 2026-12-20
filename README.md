@@ -9,6 +9,7 @@ Video and image editor for people who make STARVAULT content. It runs in the bro
 - **Items**: the 39 upgrades with the official type, price and description, ready to drop into a build or an item card.
 - **Scenes**: hero intro, versus, item build, tier list, victory, end card and more. They are ordinary clips, so everything can be changed.
 - **Private**: projects and imported files are stored in your browser and are not uploaded. Save a project file to keep a copy or move to another computer.
+- **Phones and tablets**: the preview stays on screen, two fingers move, resize and turn, and the result goes to the share sheet. It can be added to the home screen.
 - **English by default, Portuguese in one click.**
 
 Export needs a browser with WebCodecs, such as a recent Chrome or Edge.
@@ -33,11 +34,13 @@ npm test        # timeline, templates and MCP server
 npm run build   # the site, in dist/
 ```
 
-Two more tests drive a real Chrome and need `ffmpeg`. Set `CHROME` to its path if it is not in the usual Windows folder:
+Four more tests drive a real Chrome. `ui` and `e2e` need `ffmpeg`. Set `CHROME` to its path if it is not in the usual Windows folder:
 
 ```
 node tests/ui.mjs http://localhost:5173/
 node tests/e2e.mjs http://localhost:5173/
+node tests/scenes.mjs http://localhost:5173/
+node tests/phone.mjs http://localhost:5173/
 ```
 
 To use a local site with the MCP server, set `STARVAULT_SITE=http://localhost:5173/`.

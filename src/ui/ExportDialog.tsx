@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { canExport, download, exportVideo, fileName, renderStill, type ExportOptions } from '../engine/export'
+import { canExport, canShare, download, exportVideo, fileName, keepAwake, renderStill, share, type ExportOptions } from '../engine/export'
 import { player } from '../engine/player'
 import { tr } from '../i18n'
 import { projectDuration } from '../model/ops'
 import type { Project } from '../model/types'
 import { useEditor } from '../store/editor'
-import { Check, Dialog, Pick, Range, oops } from './bits'
+import { Check, Dialog, Icon, Pick, Range, oops } from './bits'
+import { useTouch } from './screen'
 
 const mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(1)} MB`)
 const clock = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`)
+/** Phones get the share sheet first, because that is where the gallery and the video apps are. */
+function Save({ blob, name, label }: { blob: Blob; name: string; label: string }) {
+  const sheet = useTouch() && canShare(blob, name)
+  return <>{sheet && <button type="button" className="btn" onClick={() => download(blob, name)}>{tr('Download', 'Baixar')}</button>}
+    <button type="button" className="btn primary" onClick={() => (sheet ? share(blob, name).catch(oops) : download(blob, name))}>{sheet && <Icon name="share" size={17} />}{sheet ? tr('Share or save', 'Enviar ou salvar') : label}</button></>
+}
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [p] = useState(() => useEditor.getState().project!)
   return p.kind === 'image' ? <ImageExport p={p} onClose={onClose} /> : <VideoExport p={p} onClose={onClose} />
@@ -17,30 +24,32 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 function VideoExport({ p, onClose }: { p: Project; onClose: () => void }) {
   const short = Math.min(p.width, p.height), sizes = [...new Set([480, 720, 1080, 1440, 2160, short])].sort((a, b) => a - b), side = (n: number, h: number) => Math.round((n * h) / short / 2) * 2
   const [height, setHeight] = useState(short), [fps, setFps] = useState(p.fps), [quality, setQuality] = useState<NonNullable<ExportOptions['quality']>>('standard'), [format, setFormat] = useState<'mp4' | 'webm'>('mp4')
-  const [run, setRun] = useState<{ done: number; frame: number; frames: number; left: number } | null>(null), [file, setFile] = useState<{ blob: Blob; ext: string; url: string; took: number } | null>(null), stop = useRef<AbortController | null>(null)
+  const [run, setRun] = useState<{ done: number; frame: number; frames: number; left: number } | null>(null), [file, setFile] = useState<{ blob: Blob; ext: string; url: string; took: number; silent?: boolean } | null>(null), stop = useRef<AbortController | null>(null)
   const dur = projectDuration(p), w = side(p.width, height), h = side(p.height, height), size = (w * h * Math.min(60, fps) * { draft: 0.05, standard: 0.1, high: 0.18 }[quality] * dur) / 8
   useEffect(() => { player.pause(); return () => stop.current?.abort() }, [])
   useEffect(() => () => { if (file) URL.revokeObjectURL(file.url) }, [file])
   const go = async () => {
     const began = performance.now(), ac = (stop.current = new AbortController())
     let shown = 0
+    const rest = await keepAwake()
     setRun({ done: 0, frame: 0, frames: 1, left: 0 })
     try {
       const r = await exportVideo(p, { height, fps, quality, format }, (done, i) => { const now = performance.now(); if (now - shown < 120 && done < 1) return; shown = now; setRun({ done, ...i, left: ((now - began) / 1000 / done) * (1 - done) }) }, ac.signal)
       setFile({ ...r, url: URL.createObjectURL(r.blob), took: (performance.now() - began) / 1000 })
     } catch (e) { if (!ac.signal.aborted) oops(e) }
-    setRun(null)
+    rest(); setRun(null)
   }
   const title = file ? tr('Your video is ready', 'Seu vídeo está pronto') : tr('Export video', 'Exportar vídeo')
   if (file) return <Dialog title={title} onClose={onClose}>
     <video className="result" src={file.url} controls playsInline />
+    {file.silent && <p className="banner bad">{tr('This video has no sound: the browser cannot encode audio. Update the system or export on a computer with Chrome or Edge.', 'Este vídeo está sem som: o navegador não consegue gerar áudio. Atualize o sistema ou exporte em um computador com Chrome ou Edge.')}</p>}
     <p className="hint">{w} × {h}, {fps} fps, {file.ext.toUpperCase()}, {mb(file.blob.size)}. {tr(`Took ${clock(file.took)}.`, `Levou ${clock(file.took)}.`)}</p>
-    <footer><button type="button" className="btn" onClick={() => setFile(null)}>{tr('Change settings', 'Mudar ajustes')}</button><button type="button" className="btn primary" onClick={() => download(file.blob, fileName(p, file.ext))}>{tr('Download video', 'Baixar vídeo')}</button></footer>
+    <footer><button type="button" className="btn" onClick={() => setFile(null)}>{tr('Change settings', 'Mudar ajustes')}</button><Save blob={file.blob} name={fileName(p, file.ext)} label={tr('Download video', 'Baixar vídeo')} /></footer>
   </Dialog>
   if (run) return <Dialog title={title} onClose={onClose}>
     <div className="progress" role="progressbar" aria-valuenow={Math.round(run.done * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${run.done * 100}%` }} /><b>{Math.round(run.done * 100)}%</b></div>
     <p>{tr(`Frame ${run.frame} of ${run.frames}`, `Quadro ${run.frame} de ${run.frames}`)}{run.done > 0.02 && `, ${tr(`about ${clock(run.left)} left`, `faltam cerca de ${clock(run.left)}`)}`}</p>
-    <p className="hint">{tr('Keep this tab open. The video is made on this computer.', 'Mantenha esta aba aberta. O vídeo é feito neste computador.')}</p>
+    <p className="hint">{tr('Keep this page open and on screen. The video is made on this device.', 'Mantenha esta página aberta e na tela. O vídeo é feito neste aparelho.')}</p>
     <footer><button type="button" className="btn" onClick={() => stop.current?.abort()}>{tr('Cancel export', 'Cancelar exportação')}</button></footer>
   </Dialog>
   return <Dialog title={title} onClose={onClose}>
@@ -57,7 +66,7 @@ function VideoExport({ p, onClose }: { p: Project; onClose: () => void }) {
 
 function ImageExport({ p, onClose }: { p: Project; onClose: () => void }) {
   const [type, setType] = useState<'image/png' | 'image/jpeg' | 'image/webp'>('image/png'), [k, setK] = useState('1'), [quality, setQuality] = useState(0.92), [clear, setClear] = useState(false), [out, setOut] = useState<{ blob: Blob; url: string } | null>(null)
-  const alpha = clear && type !== 'image/jpeg', ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[type]
+  const alpha = clear && type !== 'image/jpeg', exts: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }, ext = exts[out?.blob.type ?? type] ?? 'png' // some browsers answer a WebP request with a PNG
   useEffect(() => {
     let live = true
     const timer = setTimeout(() => renderStill(p, 0, { width: Math.round(p.width * +k), type, quality, transparent: alpha }).then(blob => { if (live) setOut({ blob, url: URL.createObjectURL(blob) }) }).catch(oops), 150)
@@ -70,6 +79,6 @@ function ImageExport({ p, onClose }: { p: Project; onClose: () => void }) {
     {type !== 'image/png' && <Range label={tr('Quality', 'Qualidade')} min={0.4} max={1} value={quality} onChange={setQuality} />}
     {type !== 'image/jpeg' && <Check label={tr('Transparent background', 'Fundo transparente')} value={clear} onChange={setClear} />}
     <p className="hint">{out ? `${mb(out.blob.size)}.` : tr('Preparing the image.', 'Preparando a imagem.')}{out && out.blob.size > 2e6 && Math.abs(p.width / p.height - 16 / 9) < 0.01 && ` ${tr('YouTube may refuse thumbnails over 2 MB. JPG makes a smaller file.', 'O YouTube pode recusar thumbnails acima de 2 MB. Em JPG o arquivo fica menor.')}`}</p>
-    <footer><button type="button" className="btn primary" disabled={!out} onClick={() => out && download(out.blob, fileName(p, ext))}>{tr('Download image', 'Baixar imagem')}</button></footer>
+    <footer>{out ? <Save blob={out.blob} name={fileName(p, ext)} label={tr('Download image', 'Baixar imagem')} /> : <button type="button" className="btn primary" disabled>{tr('Download image', 'Baixar imagem')}</button>}</footer>
   </Dialog>
 }

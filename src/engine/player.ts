@@ -17,7 +17,7 @@ export function imageFor(ref: string | undefined, ready?: () => void): HTMLImage
   return null
 }
 
-interface Media { el: HTMLMediaElement; src: string; used: number }
+interface Media { el: HTMLMediaElement; src: string; used: number; silent?: boolean }
 class Player {
   private canvas: HTMLCanvasElement | null = null
   private media = new Map<string, Media>()
@@ -47,6 +47,8 @@ class Player {
     if (t >= dur - 0.02) t = 0
     this.base = t; this.began = performance.now()
     usePlayback.setState({ playing: true, t })
+    for (const m of this.media.values()) m.silent = false
+    this.sync(p, t, true) // phones only let sound start inside the tap itself
     cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.tick)
   }
   pause = () => { cancelAnimationFrame(this.raf); usePlayback.setState({ playing: false }); for (const m of this.media.values()) m.el.pause(); this.invalidate() }
@@ -91,11 +93,13 @@ class Player {
       const el = this.element(c)
       if (!el) continue
       const a = getAsset(c.asset), want = sourceTime(c, lt, a?.duration), end = !c.loop && a?.duration && c.in + lt * c.speed >= a.duration
-      el.volume = muted ? 0 : gainAt(c, lt)
+      // iPhones ignore volume, so silence also goes through muted
+      const level = muted ? 0 : gainAt(c, lt), m = this.media.get(c.id)!
+      el.volume = level; el.muted = !level || !!m.silent
       if (playing && !end) {
         if (el.playbackRate !== c.speed) el.playbackRate = c.speed
         if (Math.abs(el.currentTime - want) > 0.18 && !el.seeking) el.currentTime = want
-        if (el.paused) el.play().catch(() => {})
+        if (el.paused) el.play().catch((e: Error) => { if (e.name === 'NotAllowedError' && !m.silent) { m.silent = true; el.muted = true; el.play().catch(() => {}) } }) // better a silent clip than a frozen one
       } else { if (!el.paused) el.pause(); if (Math.abs(el.currentTime - want) > 0.008 && !el.seeking) el.currentTime = want }
     }
     for (const [id, m] of this.media) if (!live.has(id) && !m.el.paused) m.el.pause()

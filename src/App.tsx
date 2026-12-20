@@ -11,7 +11,7 @@ export function App() {
   const [path, setPath] = useState(route), { lang } = useLang(), pending = useLink(s => s.pending)
   useEffect(() => { const go = () => { offerFromUrl(); setPath(route()) }; addEventListener('hashchange', go); return () => removeEventListener('hashchange', go) }, [])
   return <div key={lang} className="app">
-    {path[0] === 'edit' && path[1] ? <Editor key={path[1]} id={path[1]} /> : path[0] === 'agents' ? <Agents /> : <Home />}
+    {path[0] === 'edit' && path[1] ? <Editor key={path[1]} id={path[1]} /> : path[0] === 'agents' ? <Agents /> : <Home at={path[0]} />}
     {pending && <Dialog title={tr('Let an agent edit here?', 'Deixar um agente editar aqui?')} onClose={() => useLink.setState({ pending: null })}>
       <p>{tr('A Starvault MCP server on this computer wants to connect to this page. An agent using it can create and change projects, bring in files you point it to, and export videos.', 'Um servidor MCP do Starvault neste computador quer se conectar a esta página. Um agente que o utilize poderá criar e alterar projetos, trazer arquivos que você indicar e exportar vídeos.')}</p>
       <p className="hint">{tr('Allow it only if you just asked an agent to open this editor. Your browser may also ask for permission to reach this device.', 'Permita só se você acabou de pedir a um agente para abrir este editor. O navegador também pode pedir permissão para acessar este dispositivo.')}</p>

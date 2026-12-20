@@ -26,16 +26,24 @@ async function start(f: Pick<Format, 'w' | 'h' | 'kind'> & { name: string }, tpl
   } catch (e) { oops(e) }
 }
 
+/** The links the STARVAULT team shares with creators on Discord. */
+const LINKS: { icon: string; en: string; pt: string; about: string; aboutPt: string; url: string }[] = [
+  { icon: 'doc', en: 'Creator Program', pt: 'Programa de criadores', about: 'How it works, perks, bounties and terms. PDF on Google Drive.', aboutPt: 'Como funciona, vantagens, recompensas e termos. PDF no Google Drive.', url: 'https://drive.google.com/file/d/1QkS4NwCPoMAieZN_LJzHv7Bq9zqzvdmJ/view?usp=sharing' },
+  { icon: 'badge', en: 'Claim the creator role', pt: 'Pedir o cargo de criador', about: 'The form that opens the Creator Hub on Discord.', aboutPt: 'O formulário que libera o Creator Hub no Discord.', url: 'https://forms.gle/HQSPp7xcSHXPC6pp8' },
+  { icon: 'folder', en: 'Creator Kit', pt: 'Kit de criador', about: 'The original clips, art and logos, on Google Drive.', aboutPt: 'Os clipes, artes e logos originais, no Google Drive.', url: 'https://drive.google.com/drive/folders/1kFXrvGUwdOO08bAIZWEDMGjMxJRfW0Ub?usp=sharing' },
+  { icon: 'camera', en: 'PC Spectator app', pt: 'App PC Spectator', about: 'Watch matches and replays on your PC with a free camera. On Steam.', aboutPt: 'Assista a partidas e replays no PC com câmera livre. Na Steam.', url: 'https://store.steampowered.com/app/4112090/STARVAULT_PC_Spectator/' },
+]
+
 export function Header({ here }: { here: 'home' | 'agents' }) {
   const { lang } = useLang(), on = useLink(s => s.state === 'on')
   return <header className="site-head">
     <a className="brand" href="#/"><img src={`${KIT}img/logo-starvault.webp`} alt="STARVAULT" width="168" height="24" /><span>Video Creator</span></a>
-    <nav><a href="#/" aria-current={here === 'home' ? 'page' : undefined}>{tr('Projects', 'Projetos')}</a><a href="#/agents" aria-current={here === 'agents' ? 'page' : undefined}>{tr('For agents', 'Para agentes')}{on && <i className="dot" title={tr('Connected', 'Conectado')} />}</a>
-      <button type="button" className="lang" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} lang={lang === 'pt' ? 'en' : 'pt'}>{lang === 'pt' ? 'English' : 'Português'}</button></nav>
+    <nav><a href="#/" aria-current={here === 'home' ? 'page' : undefined}>{tr('Projects', 'Projetos')}</a><a href="#/agents" aria-current={here === 'agents' ? 'page' : undefined}>{tr('For agents', 'Para agentes')}{on && <i className="dot" title={tr('Connected', 'Conectado')} />}</a><a href="#/creators">{tr('Creators', 'Criadores')}</a>
+      <button type="button" className="lang" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} lang={lang === 'pt' ? 'en' : 'pt'} aria-label={lang === 'pt' ? 'English' : 'Português'}><span data-wide>{lang === 'pt' ? 'English' : 'Português'}</span><span data-narrow>{lang === 'pt' ? 'EN' : 'PT'}</span></button></nav>
   </header>
 }
 
-export function Home() {
+export function Home({ at }: { at?: string }) {
   const [rows, setRows] = useState<ProjectRow[] | null>(null), [custom, setCustom] = useState(false), [pickFor, setPickFor] = useState<Template | null>(null), [gone, setGone] = useState<Project | null>(null), [space, setSpace] = useState('')
   const file = useRef<HTMLInputElement>(null), kitError = useLibrary(s => s.error)
   const refresh = useCallback(async () => {
@@ -44,6 +52,8 @@ export function Home() {
     if (s?.usage) setSpace(`${(s.usage / 1e6).toFixed(s.usage < 1e7 ? 1 : 0)} MB`)
   }, [])
   useEffect(() => { document.title = 'Starvault Video Creator'; void closeProject().then(refresh) }, [refresh])
+  const loaded = !!rows
+  useEffect(() => { if (!loaded) return; if (at === 'creators') document.getElementById('creators')?.scrollIntoView(); else scrollTo(0, 0) }, [at, loaded])
 
   const openFile = async (f?: File) => { if (!f) return; try { await loadLibrary(); const p = await addProject(await unpackProject(f)); toast(tr('Project added', 'Projeto adicionado')); go(`#/edit/${p.id}`) } catch (e) { oops(new Error(tr('That file is not a Starvault project: ', 'Este arquivo não é um projeto Starvault: ') + (e as Error).message)) } }
   const remove = async (p: Project) => {
@@ -74,6 +84,11 @@ export function Home() {
 
       <section className="block"><div className="block-head"><h2>{tr('Start from a scene', 'Comece por uma cena')}</h2></div>
         <ul className="scene-grid">{TEMPLATES.map(t => <li key={t.id}><button type="button" className="scene" onClick={() => setPickFor(t)}><TemplateThumb id={t.id} /><strong>{nameOf(t)}</strong><small>{tr(t.about, t.aboutPt)}</small></button></li>)}</ul>
+      </section>
+
+      <section className="block creators" id="creators"><div className="block-head"><h2>{tr('For STARVAULT creators', 'Para criadores de STARVAULT')}</h2></div>
+        <p>{tr('The game has a Creator Program for YouTube, TikTok and Twitch, open to channels of any size. Members talk to the developers and can get perks, bounties and paid work.', 'O jogo tem um programa de criadores para YouTube, TikTok e Twitch, aberto a canais de qualquer tamanho. Quem participa fala com os desenvolvedores e pode receber vantagens, recompensas e trabalhos pagos.')}</p>
+        <ul className="links">{LINKS.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer"><Icon name={l.icon} size={26} /><span><strong>{tr(l.en, l.pt)}</strong><small>{tr(l.about, l.aboutPt)}</small></span></a></li>)}</ul>
       </section>
     </main>
     <footer className="site-foot"><p>{tr('Community tool, not an official Theia Games product. STARVAULT and the kit art belong to Theia Games and come from their Creator & Press Kit.', 'Ferramenta da comunidade, não é um produto oficial da Theia Games. STARVAULT e as artes do kit pertencem à Theia Games e vêm do Creator & Press Kit.')}</p>
