@@ -1,6 +1,6 @@
 // Ready-made videos: the list, the short form and the preview.
 import { useEffect, useMemo, useState } from 'react'
-import { renderStill } from '../engine/export'
+import { renderStill } from '../engine/still'
 import { player } from '../engine/player'
 import { nameOf, tr, useLang } from '../i18n'
 import { fmtTime, projectDuration } from '../model/ops'
@@ -13,7 +13,7 @@ import { useEditor, usePlayback } from '../store/editor'
 import { loadLibrary, useLibrary } from '../store/library'
 import { addVideo, draftVideo, makeVideo } from '../store/videos'
 import { CalculatorDialog } from './Calculator'
-import { TemplateThumb } from './Library'
+import { TemplateThumb } from './scene-draw'
 import { Check, Dialog, Icon, Pick, oops, toast } from './bits'
 import './videos.css'
 

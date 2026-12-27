@@ -1,5 +1,4 @@
 import { tr } from '../i18n'
-import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink } from 'mediabunny'
 import { create } from 'zustand'
 import { uid } from '../model/ops'
 import type { Asset, Hero, Project } from '../model/types'
@@ -67,6 +66,7 @@ async function describe(file: Blob, type: Asset['type']): Promise<{ meta: Partia
     c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
     return { meta: { w: bmp.width, h: bmp.height, alpha: true }, thumb: await toBlob(c) }
   }
+  const { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink } = await import('mediabunny')
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
     const duration = await input.computeDuration(), audio = await input.getPrimaryAudioTrack(), meta: Partial<Asset> = { duration, audio: !!audio }

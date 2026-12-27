@@ -12,9 +12,10 @@ import { KIT, deleteMedia, loadLibrary, usedMedia, useLibrary } from '../store/l
 import { letGo } from '../store/offline'
 import { OfflineDialog, Safety } from './Backup'
 import { BrandDialog } from './Brand'
-import { TemplateThumb, addTemplate } from './Library'
+import { TemplateThumb, addTemplate } from './scene-draw'
 import { MyScenes, isSceneName, openFile as openSceneFile } from './MyScenes'
 import { CopyDialog } from './Variants'
+import { InstallButton } from './Install'
 import { ReadyVideos } from './Videos'
 import { Dialog, Icon, Menu, SlotFrame, oops, toast } from './bits'
 
@@ -46,7 +47,7 @@ export function Header({ here }: { here: 'home' | 'agents' | 'gallery' }) {
   return <header className="site-head">
     <a className="brand" href="#/"><img src={`${KIT}img/logo-starvault.webp`} alt="STARVAULT" width="168" height="24" /><span>Video Creator</span></a>
     <nav><a href="#/" aria-current={here === 'home' ? 'page' : undefined}>{tr('Projects', 'Projetos')}</a><a href="#/agents" aria-current={here === 'agents' ? 'page' : undefined}>{tr('For agents', 'Para agentes')}{on && <i className="dot" title={tr('Connected', 'Conectado')} />}</a><a href="#/gallery" data-more aria-current={here === 'gallery' ? 'page' : undefined}>{tr('Gallery', 'Galeria')}</a><a href="#/creators">{tr('Creators', 'Criadores')}</a>
-      <button type="button" className="lang" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} lang={lang === 'pt' ? 'en' : 'pt'} aria-label={lang === 'pt' ? 'English' : 'Português'}><span data-wide>{lang === 'pt' ? 'English' : 'Português'}</span><span data-narrow>{lang === 'pt' ? 'EN' : 'PT'}</span></button></nav>
+      <button type="button" className="lang" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} lang={lang === 'pt' ? 'en' : 'pt'} aria-label={lang === 'pt' ? 'English (EN)' : 'Português (PT)'}><span data-wide>{lang === 'pt' ? 'English' : 'Português'}</span><span data-narrow>{lang === 'pt' ? 'EN' : 'PT'}</span></button></nav>
   </header>
 }
 
@@ -76,7 +77,7 @@ export function Home({ at }: { at?: string }) {
         <p>{tr('Official clips, heroes and skills are already here. Pick a size and start editing in the browser.', 'Os clipes, heróis e habilidades oficiais já estão aqui. Escolha um tamanho e edite direto no navegador.')}</p>
         <div className="slots">{main.map((f, i) => <button type="button" key={f.id} className={`slot ${TINT[f.id]}`} style={{ ['--i' as string]: i }} onClick={() => start({ ...f, name: nameOf(f) })}>
           <SlotFrame lit={i + 1} /><span className="ratio"><i style={{ aspectRatio: `${f.w}/${f.h}`, [f.w >= f.h ? 'width' : 'height']: '100%' }} /></span><strong>{nameOf(f)}</strong><small>{f.w} × {f.h}</small><em>{tr(f.use, f.usePt)}</em></button>)}</div>
-        <div className="more-formats">{more.map(f => <button type="button" key={f.id} className="btn" onClick={() => start({ ...f, name: nameOf(f) })}>{nameOf(f)}</button>)}<button type="button" className="btn" onClick={() => setCustom(true)}>{tr('Custom size', 'Tamanho personalizado')}</button></div>
+        <div className="more-formats">{more.map(f => <button type="button" key={f.id} className="btn" onClick={() => start({ ...f, name: nameOf(f) })}>{nameOf(f)}</button>)}<button type="button" className="btn" onClick={() => setCustom(true)}>{tr('Custom size', 'Tamanho personalizado')}</button><InstallButton /></div>
       </section>
 
       {kitError && <p className="banner bad">{tr('Part of the library did not load: ', 'Parte da biblioteca não carregou: ')}{kitError}</p>}

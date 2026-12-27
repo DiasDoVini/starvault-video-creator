@@ -28,3 +28,4 @@
   .dialog .scene-form-2, .scene-form-2 { grid-template-columns: minmax(0, 1fr) } .scene-side { position: static } .scene-shot { width: min(100%, calc(38dvh * var(--r))); justify-self: center }
   .scene-pic > div { grid-template-columns: 46px minmax(0, 1fr) } .scene-pic .btn { grid-column: 1 / -1 } .gallery-grid, .dialog .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 18px 12px } .my-home .my-tools .btn { flex: 1 1 auto } .scene-form-2 > footer .btn { flex: 1 1 auto }
 }
+.send-ways { display: flex; flex-wrap: wrap; gap: 8px }

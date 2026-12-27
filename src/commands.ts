@@ -3,6 +3,8 @@ import { addArrow, buildBoard, listBoards } from './board-commands'
 import { CAPTION_COMMANDS, CAPTION_OPS } from './caption-commands'
 import { exportAnimation } from './engine/animation'
 import { exportVideo, fileName, renderStill, type ExportOptions } from './engine/export'
+import { buildClip } from './store/clips'
+export { buildClip }
 import {
   addTrack, clipEnd, findClip, fmtTime, insertClip, moveClips, newClip, newTrack, inLine, parseSrt, patchClip, projectDuration, removeClips, resizeProject, setKey, splitClip, isColor, clamp,
 } from './model/ops'
@@ -18,7 +20,7 @@ import { VIDEOS } from './model/videos'
 import { CAMERA_SHAPES, CORNERS, cameraIn } from './model/camera'
 import { freezeFrame, slowMotion, zoomOn } from './model/time'
 import { FORMATS } from './model/types'
-import type { Asset, Clip, ClipType, Ease, KeyProp, Post, Project } from './model/types'
+import type { Asset, Clip, Ease, KeyProp, Post, Project } from './model/types'
 import { makeFormats, makeLanguage, sourceProject } from './store/copies'
 import { brandProject, saveBrand, sceneBrand, useBrand } from './store/brand'
 import { db } from './store/db'
@@ -58,28 +60,6 @@ const current = () => { const p = useEditor.getState().project; if (!p) throw ne
 function change<T>(fn: (p: Project) => T): T { current(); let r!: T; endMerge(); edit(p => { r = fn(p) }); endMerge(); return r }
 const need = (p: Project, id: unknown) => { const f = findClip(p, String(id)); if (!f) throw new Error(`No clip with id "${id}"`); return f }
 
-/** Builds a clip from agent input. Media keeps its proportions unless a full size is given. */
-export function buildClip(p: Project, q: P): Clip {
-  const a = getAsset(q.asset), type = (q.type ?? a?.type) as ClipType
-  if (!['video', 'image', 'audio', 'text', 'shape'].includes(type)) throw new Error('type must be video, image, audio, text or shape, or give an asset')
-  if (['video', 'image', 'audio'].includes(type)) {
-    if (!a) throw new Error(`Unknown asset "${q.asset}". Use search_assets to find one`)
-    if (a.type !== type) throw new Error(`"${q.asset}" is ${a.type}, not ${type}`)
-  }
-  const base = newClip(type, p, { name: a?.name ?? type, asset: q.asset })
-  if (a?.duration) base.duration = Math.max(0.1, (a.duration - (Number(q.in) || 0)) / clamp(Number(q.speed) || 1, 0.1, 8))
-  if (type === 'shape') { base.w = p.width * 0.4; base.h = p.height * 0.2 }
-  if (type === 'text') base.w = p.width * 0.9
-  if (type === 'image' && a?.w && a.h) {
-    const r = a.w / a.h, scene = !a.alpha && ['keyart', 'screenshot', 'concept', 'stream'].includes(a.cat)
-    if (scene) { /* backgrounds fill the frame */ } else { const k = Math.min((p.width * 0.6) / a.w, (p.height * 0.6) / a.h); base.w = a.w * k; base.h = a.h * k; base.fit = 'contain' }
-    if (q.w && !q.h) q = { ...q, h: q.w / r }
-    if (q.h && !q.w) q = { ...q, w: q.h * r }
-  }
-  const c = patchClip(base, q)
-  if (a && ['video', 'audio'].includes(type) && a.duration && !c.loop && !c.freeze) c.duration = Math.min(c.duration, Math.max(0.1, (a.duration - c.in) / c.speed))
-  return c
-}
 function addClip(p: Project, q: P) { const c = insertClip(p, buildClip(p, q), q.track); return c.id }
 function updateClip(p: Project, q: P) {
   const f = need(p, q.id), patch = q.patch ?? q, next = patchClip(f.clip, patch)

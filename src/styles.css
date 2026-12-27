@@ -571,4 +571,6 @@ button.lane-head { display: grid; place-items: center; align-content: center; ga
 .corners button { position: relative; background: var(--raise) } .corners button::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--mute) } .corners button:hover::after { background: #fff }
 .corners [data-at^=top]::after { top: 5px } .corners [data-at^=bottom]::after { bottom: 5px } .corners [data-at$=left]::after { left: 5px } .corners [data-at$=right]::after { right: 5px }
 @media (max-width: 900px) { .corners { width: 132px; height: 84px } .corners.tall { width: 96px; height: 132px } }
-.crash { max-width: 560px; margin: 0 auto; padding: 18vh 24px; display: grid; gap: 16px; justify-items: start } .crash h1 { font-size: 40px }
+.crash { max-width: 560px; margin: 0 auto; padding: 18vh 24px; display: grid; gap: 16px; justify-items: start } .crash h1 { font-size: 40px } .crash-row { display: flex; flex-wrap: wrap; gap: 8px }
+.screen-wait { min-height: 60vh; display: grid; place-items: center }
+.more-formats .install { margin-left: auto; border-color: var(--violet-hi) } .install-steps { display: grid; gap: 6px; padding-left: 20px }

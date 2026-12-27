@@ -1,5 +1,5 @@
 // Saves copies of a project in other sizes or in the other language. Used by the dialogs and by agents.
-import { renderStill } from '../engine/export'
+import { renderStill } from '../engine/still'
 import { readProject, uid } from '../model/ops'
 import { FORMATS, type Project } from '../model/types'
 import { copyName, coverTime, otherFormats, toFormat, toLanguage, type Footage, type Translated, type VideoLang } from '../model/variants'

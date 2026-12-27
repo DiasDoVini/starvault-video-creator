@@ -4,7 +4,7 @@ import { NO_BRAND, hasBrand, readBrand, type Brand } from '../model/brand'
 import { brandProject, saveBrand, useBrand } from '../store/brand'
 import { edit, endMerge, useEditor } from '../store/editor'
 import { deleteMedia, getAsset, importMedia, loadLibrary, mediaType, useLibrary } from '../store/library'
-import { drawScene } from './Library'
+import { drawScene } from './scene-draw'
 import { Color, Dialog, Icon, oops, toast } from './bits'
 
 /** Gives the saved brand to the open project, as one undo step. */

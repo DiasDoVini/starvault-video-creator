@@ -237,9 +237,4 @@ export async function keepAwake(): Promise<() => void> {
   document.addEventListener('visibilitychange', ask); await ask()
   return () => { over = true; document.removeEventListener('visibilitychange', ask); void lock?.release().catch(() => {}) }
 }
-export function download(blob: Blob, name: string) {
-  const a = document.createElement('a'), url = URL.createObjectURL(blob)
-  a.href = url; a.download = name; a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 60000)
-}
-export const fileName = (p: Project, ext: string) => `${p.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').trim() || 'starvault'}.${ext}`
+export { download, fileName } from './still'

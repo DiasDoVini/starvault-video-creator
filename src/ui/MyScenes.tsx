@@ -189,7 +189,7 @@ function Answer({ q, value, hero, brand, given, onChange, onTried }: { q: SceneF
 }
 
 /* ---------- sharing ---------- */
-const FORM = 'https://github.com/DiasDoVini/starvault-video-creator/issues/new?template=scene.yml'
+const FORM = 'https://github.com/DiasDoVini/starvault-video-creator/issues/new?template=scene.yml', DISCORD = 'https://discord.com/invite/starvaultvr'
 function ShareDialog({ s }: { s: MyScene }) {
   const [l, setL] = useState<Awaited<ReturnType<typeof sceneLink>> | null>(null)
   useEffect(() => { let live = true; sceneLink(s).then(x => live && setL(x)).catch(badly); return () => { live = false } }, [s])
@@ -204,9 +204,11 @@ function ShareDialog({ s }: { s: MyScene }) {
 const Way = ({ icon, title, children }: { icon: string; title: string; children: ReactNode }) => <section><h3><Icon name={icon} size={20} />{title}</h3>{children}</section>
 /** Prepares the file and opens the form. The person posts it, and somebody looks at it before it is in the gallery. */
 function Send({ s }: { s: MyScene }) {
-  return <><p>{tr('This saves a file and opens a form on GitHub, where you attach it. You need a GitHub account. Nothing is sent until you post the form, and then it is public. Someone looks at every scene before it goes in.', 'Isto salva um arquivo e abre um formulário no GitHub, onde você o anexa. É preciso ter conta no GitHub. Nada é enviado até você publicar o formulário, e então ele fica público. Alguém olha cada cena antes de ela entrar.')}</p>
+  return <><p>{tr('This saves a file for you to attach to a form on GitHub, which needs an account, or to post on the STARVAULT Discord. Nothing is sent until you post it yourself, and then it is public. Someone looks at every scene before it goes in.', 'Isto salva um arquivo para você anexar a um formulário no GitHub, que pede conta, ou postar no Discord do STARVAULT. Nada é enviado até você mesmo postar, e então ele fica público. Alguém olha cada cena antes de ela entrar.')}</p>
     {!!s.pictures.length && <p className="hint">{tr('It has pictures of yours. Send it only if you may share them.', 'Ela tem imagens suas. Envie só se você puder compartilhá-las.')}</p>}{!s.scene.author && <p className="hint bad">{tr('Write who made it first, in “Name and fields”.', 'Escreva antes quem fez, em “Nome e campos”.')}</p>}
-    <button type="button" className="btn" disabled={!s.scene.author} onClick={() => { void saveForGallery(s).catch(badly); window.open(FORM, '_blank', 'noreferrer') }}><Icon name="upload" size={17} />{tr('Save the file and open the form', 'Salvar o arquivo e abrir o formulário')}</button></>
+    <div className="send-ways"><button type="button" className="btn" disabled={!s.scene.author} onClick={() => { void saveForGallery(s).catch(badly); window.open(FORM, '_blank', 'noreferrer') }}><Icon name="upload" size={17} />{tr('Save the file and open the form', 'Salvar o arquivo e abrir o formulário')}</button>
+      <button type="button" className="btn" disabled={!s.scene.author} onClick={() => { void saveForGallery(s).catch(badly); window.open(DISCORD, '_blank', 'noreferrer') }}><Icon name="upload" size={17} />{tr('No GitHub account? Save it and post it on Discord', 'Sem conta no GitHub? Salve e poste no Discord')}</button></div>
+    <p className="hint">{tr('On Discord, post the file with the words “for the Video Creator gallery”. It is public there too.', 'No Discord, poste o arquivo com a frase “para a galeria do Video Creator”. Lá ele também fica público.')}</p></>
 }
 function SendDialog() {
   const { list, ready } = useScenes(), [id, setId] = useState(''), s = list.find(x => x.id === id) ?? list[0]

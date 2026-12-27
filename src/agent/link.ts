@@ -1,6 +1,5 @@
 // Connection to the MCP server on this computer. The page dials out to 127.0.0.1, only after the person allows it.
 import { create } from 'zustand'
-import { run } from '../commands'
 
 export interface Pairing { port: number; token: string }
 interface LinkState { state: 'off' | 'connecting' | 'on' | 'lost'; pending: Pairing | null; busy: string; progress: number; log: { at: number; text: string; ok: boolean }[]; note: string; blocked: boolean }
@@ -76,6 +75,7 @@ function dial() {
     useLink.setState({ busy: method, progress: 0 })
     const log = (ok: boolean, text: string) => useLink.setState(s => ({ busy: '', log: [{ at: Date.now(), text, ok }, ...s.log].slice(0, 40) }))
     try {
+      const { run } = await import('../commands')
       const result = await run(method, m.params, {
         onProgress: (p, note) => { useLink.setState({ progress: p }); send({ id, progress: p, note }) },
         fetchFile: async f => { const r = await fetch(`${base}/file/${encodeURIComponent(f)}?token=${token}`); if (!r.ok) throw new Error(`The MCP server refused the file (HTTP ${r.status})`); return r.blob() },

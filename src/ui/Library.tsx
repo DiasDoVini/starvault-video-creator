@@ -1,23 +1,24 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { buildClip } from '../commands'
-import { renderStill } from '../engine/export'
-import { player } from '../engine/player'
-import { itemFacts, nameOf, tr, useLang } from '../i18n'
-import { clipEnd, defaultText, fmtTime, insertClip, newProject, inLine, parseSrt, patchClip, projectDuration, newClip, addTrack } from '../model/ops'
-import { TEMPLATES, applyTemplate, samplesPt } from '../model/templates'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { buildClip } from '../store/clips'
+import { itemFacts, nameOf, tr } from '../i18n'
+import { clipEnd, defaultText, fmtTime, insertClip, inLine, parseSrt, patchClip, newClip, addTrack } from '../model/ops'
+import { TEMPLATES } from '../model/templates'
 import { ITEM_KINDS, SHAPES, type Asset, type Clip } from '../model/types'
 import { samples as sampleWords } from '../model/variants'
-import { isLogo, sceneBrand, useBrand } from '../store/brand'
+import { isLogo } from '../store/brand'
 import { db } from '../store/db'
 import { edit, endMerge, seek, select, useEditor, usePlayback } from '../store/editor'
-import { deleteMedia, importMedia, loadLibrary, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
+import { deleteMedia, importMedia, mediaType, refOf, searchAssets, usedMedia, useLibrary } from '../store/library'
 import { SlotsBar } from './Slots'
 import { MyScenes, isSceneName, openFile } from './MyScenes'
 import { SceneTools } from './Videos'
 import { startDrawing } from './Route'
-import { openCaptions } from './Captions'
-import { openBoard } from './Tactics'
+// these open screens of the editor; their code comes when they are first opened
+const openCaptions = () => void import('./Captions').then(m => m.openCaptions())
+const openBoard = () => void import('./Tactics').then(m => m.openBoard())
 import { Icon, IconButton, oops, toast } from './bits'
+import { TemplateThumb, addTemplate, drawScene } from './scene-draw'
+export { TemplateThumb, addTemplate, drawScene }
 import { isPhone, usePhone } from './screen'
 
 /* ---------- putting things on the timeline ---------- */
@@ -37,23 +38,6 @@ function place(input: Record<string, unknown>, at: Where = {}) {
 }
 export const addAsset = (a: Asset, at?: Where) => { try { place({ asset: refOf(a), type: a.type, name: nameOf(a) }, at); if (a.type === 'audio' && isPhone()) toast(tr(`${nameOf(a)} added to the timeline`, `${nameOf(a)} entrou na linha do tempo`)) } catch (e) { oops(e) } }
 export const addText = (style: Partial<NonNullable<Clip['text']>> & { text: string }, extra: Record<string, unknown> = {}) => { const p = useEditor.getState().project; if (p) { const u = Math.min(p.width, p.height) / 1080; place({ type: 'text', name: style.text, ...extra, text: { ...style, size: (style.size ?? 120) * u, strokeWidth: (style.strokeWidth ?? 0) * u, bgPad: (style.bgPad ?? 24) * u, glowSize: (style.glowSize ?? 0) * u } }) } }
-const samples = (id: string, brand = useBrand.getState()) => ({ ...(useLang.getState().lang === 'pt' && samplesPt(id)), ...sceneBrand(id, brand) })
-/** Where the last scene ended, and where the playhead was left to show it. */
-let after: { project: string; shown: number; end: number } | null = null
-export function addTemplate(id: string, at?: number, params: Record<string, string> = {}) {
-  const now = usePlayback.getState().t, open = useEditor.getState().project
-  // scenes picked one after the other follow each other, unless the playhead was moved in between
-  const start = at ?? (after && after.project === open?.id && after.shown === now ? after.end : now)
-  const { kit, heroes } = useLibrary.getState(); let ids: string[] = []
-  endMerge()
-  edit(p => { ids = applyTemplate(p, { assets: kit, heroes }, id, p.kind === 'image' ? 0 : start, { ...samples(id), ...params }) })
-  endMerge(); select(ids)
-  const p = useEditor.getState().project
-  if (!p || p.kind === 'image') return
-  // a scene starts empty and animates in, so the playhead goes to a moment where it can be seen
-  const clips = p.tracks.flatMap(t => t.clips).filter(c => ids.includes(c.id) && c.type !== 'audio'), end = Math.max(...clips.map(clipEnd)), from = Math.min(...clips.map(c => c.start)), shown = Math.round((from + (end - from) * 0.6) * p.fps) / p.fps
-  player.pause(); seek(shown); after = { project: p.id, shown, end }
-}
 export async function importFiles(files: Iterable<File>, at?: Where) {
   for (const f of files) {
     if (isSceneName(f.name)) { await openFile(f); continue }
@@ -68,37 +52,6 @@ async function importSrt(f: File) {
   if (!list.length) { toast(tr('No captions found in that file', 'Nenhuma legenda encontrada no arquivo'), { bad: true }); return }
   edit(p => { const u = Math.min(p.width, p.height) / 1080, t = addTrack(p, 'visual', 'CC'); for (const l of list) insertClip(p, patchClip(newClip('text', p, { name: l.text.slice(0, 40) }), { start: l.start, duration: l.end - l.start, w: p.width * 0.86, y: p.height * (p.height > p.width ? 0.68 : 0.86), text: { text: l.text, font: 'Saira', size: 58 * u, weight: 800, upper: false, strokeWidth: 8 * u, lineHeight: 1.1 } }), t.id) })
   toast(tr(`${list.length} captions added`, `${list.length} legendas adicionadas`), useEditor.getState().project?.kind === 'video' ? { action: { label: tr('Edit', 'Editar'), run: () => openCaptions() } } : {})
-}
-
-/* ---------- template pictures, drawn by the real compositor ---------- */
-const thumbs = new Map<string, Promise<string>>()
-let chain: Promise<unknown> = Promise.resolve()
-/** Draws a scene with its sample words, one at a time. Returns the address of the picture. */
-export function drawScene(id: string, tall: boolean, brand?: Parameters<typeof samples>[1]): Promise<string> {
-  return loadLibrary().then(() => (chain = chain.catch(() => {}).then(async () => {
-    const tpl = TEMPLATES.find(x => x.id === id)!, { kit, heroes } = useLibrary.getState(), p = newProject({ width: tall ? 1080 : 1920, height: tall ? 1920 : 1080, background: '#1b1038', kind: tpl.for === 'image' ? 'image' : 'video' })
-    applyTemplate(p, { assets: kit, heroes }, id, 0, samples(id, brand))
-    return URL.createObjectURL(await renderStill(p, projectDuration(p) * 0.6, { width: tall ? 216 : 384, type: 'image/webp', quality: 0.85 }))
-  })) as Promise<string>)
-}
-function templateThumb(id: string, tall: boolean) {
-  const key = `${id}${tall}${useLang.getState().lang}${JSON.stringify(useBrand.getState())}`
-  let t = thumbs.get(key)
-  if (!t) {
-    t = drawScene(id, tall)
-    thumbs.set(key, t); t.catch(() => thumbs.delete(key))
-  }
-  return t
-}
-export function TemplateThumb({ id, tall = false }: { id: string; tall?: boolean }) {
-  const [src, setSrc] = useState(''), ref = useRef<HTMLSpanElement>(null), brand = useBrand()
-  useEffect(() => {
-    let live = true
-    const io = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) { io.disconnect(); templateThumb(id, tall).then(u => live && setSrc(u)).catch(() => {}) } }, { rootMargin: '200px' })
-    io.observe(ref.current!)
-    return () => { live = false; io.disconnect() }
-  }, [id, tall, brand])
-  return <span ref={ref} className={`tpl-thumb ${tall ? 'tall' : ''}`}>{src && <img src={src} alt="" />}</span>
 }
 
 /* ---------- panel ---------- */

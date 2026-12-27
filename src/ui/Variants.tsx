@@ -1,6 +1,6 @@
 // The dialogs that copy a project into other sizes or into the other language.
 import { useEffect, useMemo, useState } from 'react'
-import { renderStill } from '../engine/export'
+import { renderStill } from '../engine/still'
 import { player } from '../engine/player'
 import { nameOf, tr, useLang } from '../i18n'
 import { readProject } from '../model/ops'

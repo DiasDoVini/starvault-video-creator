@@ -1,6 +1,6 @@
 // The scenes people make: saved in this browser, opened from files, links and the gallery, and put in a project.
 import { create } from 'zustand'
-import { download, renderStill } from '../engine/export'
+import { download, renderStill } from '../engine/still'
 import { useLang } from '../i18n'
 import { safeName } from '../model/backup'
 import { NO_BRAND } from '../model/brand'
