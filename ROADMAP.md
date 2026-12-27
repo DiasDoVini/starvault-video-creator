@@ -11,6 +11,13 @@ Versão 0.1.0 publicada em https://diasdovini.github.io/starvault-video-creator/
 
 - [x] Adaptar o editor e o site para celular e tablet (testado no Chrome com toque simulado, `tests/phone.mjs`).
 - [ ] Testar em um Android e em um iPhone de verdade, no Firefox e no Safari.
+- [ ] Incluir o herói Nitro quando os devs mandarem retrato, render e ícones das habilidades (pedido feito em 2026-12-20).
+- [x] Abrir mais rápido em internet fraca: telas e bibliotecas pesadas carregam só quando usadas (primeiro acesso de 442 KB para 201 KB compactados).
+- [x] Botão para instalar como app, com o passo a passo no iPhone.
+- [x] Tela de erro com os detalhes para copiar e links para avisar no GitHub ou no Discord.
+- [x] Enviar cenas à galeria também pelo Discord, para quem não tem conta no GitHub.
+- [ ] Decidir o contador de visitas (GoatCounter ou Cloudflare Web Analytics, grátis e sem cookies) e atualizar o texto de privacidade.
+- [ ] Botões de enviar ao YouTube (exige domínio próprio e verificação do Google) e ao TikTok (exige servidor pequeno e revisão do app): só se houver procura.
 - [ ] Completar a biblioteca com as partes 004 e 012 do kit.
 - [ ] Confirmar com os devs as imagens de Haste e Vitality, que chegaram trocadas em relação às descrições (`ITEM_ART` em `scripts/catalog.py`).
 - [ ] Acompanhar heróis, habilidades e itens novos do jogo (`scripts/catalog.py`).

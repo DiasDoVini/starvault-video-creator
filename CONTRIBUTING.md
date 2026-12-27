@@ -6,6 +6,8 @@
 2. Open it in **Scenes** or on the home page, choose **Share**, then **Save the file and open the form**.
 3. Attach the `.starscene.gz` file to the form and post it. The form is public.
 
+No GitHub account? Choose **No GitHub account? Save it and post it on Discord** instead, and post the file in the [STARVAULT Discord](https://discord.com/invite/starvaultvr) with the words "for the Video Creator gallery". It is public there too.
+
 Good scenes are easy to reuse: short words, few layers, and places for footage instead of your own videos. Use media from the kit or pictures you made. A scene in the gallery can have 2 MB. No ads, insults or other people's logos.
 
 Someone looks at every scene, and may say no or ask for changes.
