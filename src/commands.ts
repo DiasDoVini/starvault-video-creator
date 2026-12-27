@@ -14,6 +14,7 @@ import { beatsOf, fit, listen, ready, soundOf } from './engine/listen'
 import { addMark, highlightCut, highlightRanges, mainTrack, otherTracks } from './model/marks'
 import { chapterProblems, checkPost, draftPost, setPost } from './model/publish'
 import { buildParams, shownItems, versusParams } from './model/calculator'
+import { addFromCalculator, type CalcFound, type CalcHero, type CalcKind } from './model/calc-plan'
 import { emptySlots, fillSlot, slotsOf } from './model/slots'
 import { TEMPLATES, applyTemplate } from './model/templates'
 import { VIDEOS } from './model/videos'
@@ -27,7 +28,7 @@ import { db } from './store/db'
 import { createProject, edit, endMerge, flush, openProject, redo, seek, select, undo, useEditor, usePlayback } from './store/editor'
 import { getAsset, importMedia, loadLibrary, refOf, searchAssets, useLibrary } from './store/library'
 import { applyMine, isMine, mineForAgents, readyMine, saveFromAgent } from './store/scenes'
-import { addVideo, calculatorBuilds, makeVideo } from './store/videos'
+import { addVideo, calculatorBuilds, calculatorPlans, makeVideo } from './store/videos'
 import { animOptions } from './model/outputs'
 
 type P = Record<string, any>
@@ -73,8 +74,21 @@ function updateClip(p: Project, q: P) {
 const brandNow = () => { const { name, handle, logo, color, color2 } = useBrand.getState(), a = getAsset(logo || undefined); return { name, handle, logo: a ? logo : '', color, color2, ...(a && { logoSize: { w: a.w, h: a.h } }) } }
 const num = (v: unknown, name: string) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`${name} must be a number`); return v }
 
+const heroesBrief = (l: CalcHero[]) => l.map(h => ({ hero: h.inKit ? h.hero : null, name: h.name }))
+/** What add_from_calculator can use: the strategy, the teams and the range view the calculator saved. */
+const plansBrief = (f: CalcFound) => ({
+  plan: f.plan && { steps: f.plan.steps.map(s => s.name), blue: heroesBrief(f.plan.teams[0]), red: heroesBrief(f.plan.teams[1]), leftOut: f.plan.leftOut },
+  teams: f.teams && { blue: heroesBrief(f.teams.teams[0]), red: heroesBrief(f.teams.teams[1]), leftOut: f.teams.leftOut },
+  range: f.range && { heroes: f.range.heroes.map(h => ({ ...heroesBrief([h.who])[0], at: h.at, aim: h.aim })), leftOut: f.range.leftOut },
+})
 const NO_BEAT = 'No beat was found in the sound of this project. Add music, or give its tempo with set_tempo'
 const OPS: Record<string, (p: Project, q: P) => unknown> = {
+  add_from_calculator: (p, q) => {
+    const kind = String(q.kind) as CalcKind
+    if (!['plan', 'teams', 'range'].includes(kind)) throw new Error('kind must be plan, teams or range')
+    const { kit, heroes } = useLibrary.getState(), r = addFromCalculator(p, { assets: kit, heroes }, kind, calculatorPlans(), Math.max(0, Number(q.start) || 0), q.lang === 'pt' ? 'pt' : 'en')
+    return { ids: r.ids, end: Math.round(r.end * 100) / 100 }
+  },
   add_clip: addClip,
   update_clip: updateClip,
   remove_clips: (p, q) => { const ids = (q.ids ?? [q.id]).map(String); ids.forEach((id: string) => need(p, id)); removeClips(p, ids, !!q.ripple); return ids.length },
@@ -207,7 +221,7 @@ const COMMANDS: Record<string, (q: P, ctx: RunCtx) => unknown> = {
   },
   calculator_builds: q => {
     const list = calculatorBuilds(q.text ? String(q.text) : undefined)
-    return { builds: list.map(s => ({ id: s.id, kind: s.kind, name: s.name, ...(s.at && { saved: new Date(s.at).toISOString() }), builds: s.builds.map(b => ({ hero: b.hero || null, heroName: b.heroName, level: b.level, price: b.price, items: b.items.map(i => ({ id: i.id, name: i.name, copies: i.copies })), ...(b.missing.length && { notInTheKit: b.missing }) })) })), ...(!list.length && { note: 'The calculator saved nothing in this browser. The person can save a build there, or you can pass its JSON in text' }) }
+    return { builds: list.map(s => ({ id: s.id, kind: s.kind, name: s.name, ...(s.at && { saved: new Date(s.at).toISOString() }), builds: s.builds.map(b => ({ hero: b.hero || null, heroName: b.heroName, level: b.level, price: b.price, items: b.items.map(i => ({ id: i.id, name: i.name, copies: i.copies })), ...(b.missing.length && { notInTheKit: b.missing }) })) })), ...(!list.length && { note: 'The calculator saved no build in this browser. The person can save a build there, or you can pass its JSON in text' }), fromCalculator: plansBrief(calculatorPlans()) }
   },
   add_calculator_build: q => {
     const s = calculatorBuilds(q.text ? String(q.text) : undefined).find(x => x.id === q.id), b = s?.builds[q.side ?? 0]; current()

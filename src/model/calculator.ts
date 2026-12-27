@@ -31,7 +31,13 @@ const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice
 const word = (v: unknown, max = 80) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const whole = (v: unknown, d: number, min: number, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : d)
 /** A key of the calculator made readable, for what we cannot match. */
-const spell = (key: string) => key.split(/[-_\s]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
+export const spell = (key: string) => key.split(/[-_\s]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
+
+/** The kit's hero for a key of the calculator, which spells some of them in its own way. */
+export function kitHero(key: string, lib: TemplateLibrary) {
+  const want = bare(Object.hasOwn(SPELLING, key) ? SPELLING[key] : key)
+  return lib.heroes.find(h => bare(h.id) === want || bare(h.name) === want)
+}
 
 function reader(lib: TemplateLibrary) {
   const items = new Map<string, Asset>()

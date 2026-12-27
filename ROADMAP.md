@@ -38,6 +38,7 @@ Tamanho: P (até um dia), M (alguns dias), G (uma semana ou mais).
 ### Só fazem sentido para STARVAULT
 
 - [x] **Trazer builds da Calculadora Starvault** (M). A calculadora não gera link de build: ela salva no navegador, no mesmo endereço do editor, que pode ler dali.
+- [x] **Estratégia, times e alcance da calculadora** (M). A estratégia vira quadro tático em vídeo, os times viram versus e escalações, o alcance vira imagem; a página `#/calculator` recebe um link da calculadora. Falta: o alcance dos ataques (a calculadora não salva) e as rotas planejadas dos heróis.
 - [x] **Prancheta tática** (M). Mapa do jogo com heróis, setas e rotas animadas.
 - [x] **Antes e depois de atualização** (P). Comparar valores de um herói ou item entre versões.
 - [x] **Pacote de torneio** (M). Chaveamento, placar, escalação dos times e tarjas animadas com fundo transparente para OBS.

@@ -137,7 +137,7 @@ const lineup: Template = {
   id: 'lineup', name: 'Team line-up', namePt: 'Escalação do time', about: 'Player names with the hero each one plays', aboutPt: 'Nomes dos jogadores com o herói de cada um', for: 'any', dur: 7,
   params: [
     T('team', 'Team', 'Time', ...TEAMS[0]), T('note', 'Line below', 'Linha de baixo', 'Starting line-up', 'Escalação titular'), count('Players', 'Jogadores', '5'),
-    ...nums(5).flatMap((i): Param[] => [{ ...T(`p${i}`, `Player ${i}`, `Jogador ${i}`, `Player ${i}`, `Jogador ${i}`), ...from(i) }, { key: `h${i}`, name: `Hero of player ${i}`, namePt: `Herói do jogador ${i}`, type: 'hero', def: SQUAD[i - 1], ...from(i) }]),
+    ...nums(5).flatMap((i): Param[] => [{ ...T(`p${i}`, `Player ${i}`, `Jogador ${i}`, `Player ${i}`, `Jogador ${i}`), ...from(i) }, { key: `h${i}`, name: `Hero of player ${i}`, namePt: `Herói do jogador ${i}`, type: 'hero', def: SQUAD[i - 1], opt: true, ...from(i) }]),
   ],
   form: v => [{ rows: [{ keys: ['team'] }, { keys: ['note'] }, { keys: ['count'] }] }, { title: ['Players', 'Jogadores'], rows: nums(Number(v.count)).map(i => ({ keys: [`p${i}`, `h${i}`] })) }],
   build: c => {
