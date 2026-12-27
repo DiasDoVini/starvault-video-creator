@@ -24,7 +24,7 @@ try {
   const before = JSON.stringify(await run('get_project'))
 
   // from the open project, on a computer
-  await js(`document.querySelector('.topbar .menu button').click()`); await click('.menu-list button', 'Make other sizes'); await previews(2); await shot('1-sizes'); await click('.seg button', 'Fill the frame'); await sleep(300); await previews(2); await shot('2-sizes-crop'); await click('.seg button', 'Show all of it'); await previews(2)
+  await until(`document.querySelector('.topbar .menu button')`); await js(`document.querySelector('.topbar .menu button').click()`); await click('.menu-list button', 'Make other sizes'); await previews(2); await shot('1-sizes'); await click('.seg button', 'Fill the frame'); await sleep(300); await previews(2); await shot('2-sizes-crop'); await click('.seg button', 'Show all of it'); await previews(2)
   await click('dialog button', 'Make 2 copies'); await until(`document.querySelectorAll('.variant-made li').length===2`, 60000); await shot('3-made')
   want(JSON.stringify(await run('get_project')) === before, 'the original changed'); let list = await run('list_projects'); want(list.length === 3, `there are ${list.length} projects`)
   const tall = list.find(p => p.name === 'Match 3 (Vertical short)'), square = list.find(p => p.name === 'Match 3 (Square video)'); want(tall?.height === 1920 && square?.width === 1080, `copies: ${JSON.stringify(list)}`); step('copies in two sizes, original untouched')
