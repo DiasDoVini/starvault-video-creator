@@ -1,0 +1,7 @@
+.calc-extras > li.asked { border-color: var(--violet-hi) }
+.calc-extras p { margin: 0; overflow-wrap: anywhere }
+.calc-page .calc-format { max-width: 360px; margin: 4px 0 16px }
+.calc-page h2 { font: 600 28px/1 var(--head); margin: 26px 0 12px }
+.calc-page .calc-empty .row { display: flex; flex-wrap: wrap; gap: 8px }
+.calc-head .btn.primary { margin-left: auto }
+@media (max-width: 640px) { .calc-head .btn.primary { margin-left: 0; width: 100% } }

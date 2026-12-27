@@ -29,7 +29,7 @@ export function ReadyVideos() {
 export function SceneTools({ still }: { still: boolean }) {
   const [open, setOpen] = useState<'' | 'videos' | 'calculator'>('')
   return <div className="scene-tools">{!still && <button type="button" className="btn" onClick={() => setOpen('videos')}><Icon name="film" size={17} />{tr('Ready-made videos', 'Vídeos prontos')}</button>}
-    <button type="button" className="btn" onClick={() => setOpen('calculator')}><Icon name="sliders" size={17} />{tr('Builds from the calculator', 'Builds da calculadora')}</button>
+    <button type="button" className="btn" onClick={() => setOpen('calculator')}><Icon name="sliders" size={17} />{tr('From the calculator', 'Da calculadora')}</button>
     {open === 'videos' && <VideoDialog onClose={() => setOpen('')} />}{open === 'calculator' && <CalculatorDialog onClose={() => setOpen('')} />}</div>
 }
 

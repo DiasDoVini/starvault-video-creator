@@ -30,7 +30,7 @@ export function SceneForm({ p, list }: { p: Project; list: Clip[] }) {
   }
   const field = (q: Param, alone: boolean, name = nameOf(q)) => {
     const label = alone ? nameOf(q) : ''
-    if (q.type !== 'text') return <Pick key={q.key} label={label || <span className="unseen">{name}</span>} value={v[q.key]} options={q.type === 'hero' ? heroes.map(h => [h.id, h.name] as const) : q.options!.map(o => [o[0], tr(o[1], o[2])] as const)} onChange={x => put({ [q.key]: x })} />
+    if (q.type !== 'text') return <Pick key={q.key} label={label || <span className="unseen">{name}</span>} value={v[q.key]} options={q.type === 'hero' ? [...(q.opt ? [['', tr('None', 'Nenhum')] as const] : []), ...heroes.map(h => [h.id, h.name] as const)] : q.options!.map(o => [o[0], tr(o[1], o[2])] as const)} onChange={x => put({ [q.key]: x })} />
     const digits = /^\d$/.test(q.def), box = <input key={q.key} name={q.key} value={v[q.key] ?? ''} placeholder={digits ? '–' : name} aria-label={name} autoComplete="off" enterKeyHint="next" inputMode={digits ? 'numeric' : 'text'} className={digits ? 'digits' : ''} maxLength={120}
       onFocus={e => e.target.select()} onChange={e => put({ [q.key]: e.target.value }, `form ${group} ${q.key}`)} onBlur={endMerge} onKeyDown={next}
       onPaste={e => { const many = spreadLines(e.clipboardData.getData('text'), q.key, names); if (Object.keys(many).length) { e.preventDefault(); put(many) } }} />

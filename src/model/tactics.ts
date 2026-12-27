@@ -8,6 +8,11 @@ import { fitSize } from './templates'
 import type { Board, BoardLine, Clip, Key, Project, ShapeStyle, Side, TextStyle, Track } from './types'
 
 export const MAP = 'kit:map-top'
+/** Which heroes have a portrait in the kit. The library says so once it has loaded; until then every hero does. */
+let pictured: (hero: string) => boolean = () => true
+export const knowPortraits = (f: (hero: string) => boolean) => { pictured = f }
+/** What a hero without a portrait shows: its name when short, or its initials. */
+export const tag = (hero: string) => { const s = hero.replace(/[-_]+/g, ' ').trim().toUpperCase(); return s.length <= 6 ? s : s.split(/\s+/).map(w => w[0]).join('').slice(0, 3) || s.slice(0, 2) }
 export const COLORS: Record<Side, string> = { chaos: CHAOS, order: ORDER, neutral: GOLD }
 /** Seconds the finished play stays on screen. */
 const TAIL = 1
@@ -71,7 +76,13 @@ export function pieces(p: Frame, b: Board, r: Rect, start: number, asset: string
   add('image', 'map', 0, { name: 'Map', asset, x: r.x, y: r.y, w: r.w, h: r.h, fit: 'cover', radius: u * 0.02, board: b })
   each(1, (s, _i, put) => { for (const z of s.zones) put('shape', `zone:${z.id}`, { name: 'Zone', ...at([z.x, z.y]), w: z.w * r.w, h: z.h * r.h, shape: { ...defaultShape(), kind: z.kind, fill: `${COLORS[z.side]}40`, stroke: COLORS[z.side], strokeWidth: u * 0.006 } }) })
   each(2, (s, i, put) => { for (const l of s.lines) put('shape', `line:${l.id}`, line(l, r, u, many ? String(i + 1) : '', walk(s.dur))) })
-  for (const t of b.tokens) { const w = u * b.size, keys = image ? {} : walkKeys(b, t.id, r); add('image', `token:${t.id}`, 3, { name: t.hero.charAt(0).toUpperCase() + t.hero.slice(1), asset: `kit:portrait-${t.hero}`, ...at([t.x, t.y]), w, h: w, radius: w / 2, border: COLORS[t.side], borderWidth: w * 0.09, glow: INK, glowSize: w * 0.12, keys, animIn: { type: 'pop', dur: 0.35 } }) }
+  for (const t of b.tokens) {
+    const w = u * b.size, keys = image ? {} : walkKeys(b, t.id, r), name = t.hero.charAt(0).toUpperCase() + t.hero.slice(1), common = { name, ...at([t.x, t.y]), w, keys, animIn: { type: 'pop' as const, dur: 0.35 } }
+    if (pictured(t.hero)) { add('image', `token:${t.id}`, 3, { ...common, asset: `kit:portrait-${t.hero}`, h: w, radius: w / 2, border: COLORS[t.side], borderWidth: w * 0.09, glow: INK, glowSize: w * 0.12 }); continue }
+    // a hero the kit has no picture of still stands on the map, as its name in the colour of its side
+    const text = tag(t.hero), style: Partial<TextStyle> = { font: 'Teko', weight: 700 }, size = fitSize(text, w * 0.5, w * 0.8, style, 1)
+    add('text', `token:${t.id}`, 3, { ...common, h: size, text: { ...defaultText(), ...style, text, size, color: t.side === 'neutral' ? INK : '#ffffff', bg: COLORS[t.side], bgShape: 'box', bgPad: w * 0.12, stroke: '', strokeWidth: 0 } })
+  }
   each(4, (s, _i, put) => { for (const l of s.labels) { const size = u * 0.055, w = l.text.length * size * 0.5 + size * 1.4; put('text', `label:${l.id}`, { name: l.text, ...at([l.x, l.y]), w, h: size, text: { ...defaultText(), text: l.text, size, weight: 700, italic: true, color: l.side === 'neutral' ? INK : '#ffffff', bg: COLORS[l.side], bgShape: 'slant', bgPad: size * 0.25 } }) } })
   const said = b.steps.map((s, i) => ({ s, i })).filter(q => q.s.text.trim()), area = wordsArea(p, r), row = image ? Math.min(area.h / said.length, Math.min(p.width, p.height) * 0.15) : area.h
   said.forEach(({ s, i }, k) => {

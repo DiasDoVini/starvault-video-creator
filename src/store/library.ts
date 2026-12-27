@@ -2,6 +2,7 @@ import { tr } from '../i18n'
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink } from 'mediabunny'
 import { create } from 'zustand'
 import { uid } from '../model/ops'
+import { knowPortraits } from '../model/tactics'
 import type { Asset, Hero, Project } from '../model/types'
 import { db, type MediaRow } from './db'
 
@@ -26,6 +27,7 @@ export const loadLibrary = () => (loading ??= (async () => {
   assets.forEach(a => [a.id, ...(a.was ?? [])].forEach(id => kitById.set(id, a)))
   const user = rows.status === 'fulfilled' ? rows.value.sort((a, b) => b.added - a.added).map(register) : []
   mediaRead = rows.status === 'fulfilled'
+  knowPortraits(hero => assets.some(a => a.id === `portrait-${hero}`))
   useLibrary.setState({ kit: assets, heroes: kit.status === 'fulfilled' ? kit.value.heroes : [], user, ready: true, error: errors.join('; ') })
 })())
 let mediaRead = false
