@@ -12,9 +12,11 @@ import { loadLibrary } from './store/library'
 import { startOffline } from './store/offline'
 import { Crash } from './ui/Crash'
 import { watchInstall } from './ui/Install'
+import { startVisits } from './visits'
 
 setLang(useLang.getState().lang)
 watchInstall()
+startVisits()
 void loadLibrary()
 offerFromUrl()
 resume()

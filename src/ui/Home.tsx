@@ -103,6 +103,7 @@ export function Home({ at }: { at?: string }) {
       </section>
     </main>
     <footer className="site-foot"><p>{tr('Community tool, not an official Theia Games product. STARVAULT and the kit art belong to Theia Games and come from their Creator & Press Kit.', 'Ferramenta da comunidade, não é um produto oficial da Theia Games. STARVAULT e as artes do kit pertencem à Theia Games e vêm do Creator & Press Kit.')}</p>
+      <p>{tr('Visits are counted with GoatCounter, without cookies: only which screen was opened, never what you make.', 'As visitas são contadas com o GoatCounter, sem cookies: só qual tela foi aberta, nunca o que você cria.')}</p>
       <p><a href="https://discord.com/invite/starvaultvr" target="_blank" rel="noreferrer">{tr('STARVAULT Discord', 'Discord do STARVAULT')}</a></p></footer>
 
     {brand && <BrandDialog onClose={() => setBrand(false)} />}

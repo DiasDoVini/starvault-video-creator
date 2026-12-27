@@ -8,7 +8,7 @@ Video and image editor for people who make STARVAULT content. It runs in the bro
 - **Images**: thumbnails, posts and banners with layers. Exports PNG, JPG or WebP.
 - **Items**: the 39 upgrades with the official type, price and description, ready to drop into a build or an item card.
 - **Scenes**: hero intro, versus, item build, tier list, victory, end card and more. They are ordinary clips, so everything can be changed.
-- **Private**: projects and imported files are stored in your browser and are not uploaded. Save a project file to keep a copy or move to another computer.
+- **Private**: projects and imported files are stored in your browser and are not uploaded. Save a project file to keep a copy or move to another computer. Visits are counted with [GoatCounter](https://www.goatcounter.com/), without cookies and without any outside script: only the kind of screen (home, editor, gallery...) and the screen size are sent, and browsers that ask not to be tracked are not counted.
 - **Ready-made videos**: hero guide, top 5 plays, patch notes, match recap and build guide, with marked places for your own footage. Builds and duels saved in the Starvault calculator become scenes.
 - **From the Starvault calculator**: a strategy drawn on its map becomes a tactical board video, two teams of five become a versus and line-ups, and its range view becomes a picture. The page `#/calculator` (or `#/calculator?kind=plan|teams|range`) lists everything it saved in the same browser, so the calculator can link straight to it.
 - **Tactical board**: heroes on the official map, routes, arrows, zones and labels, explained step by step. Arrows that draw themselves also work on their own.
