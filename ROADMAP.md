@@ -16,7 +16,7 @@ Versão 0.1.0 publicada em https://diasdovini.github.io/starvault-video-creator/
 - [x] Botão para instalar como app, com o passo a passo no iPhone.
 - [x] Tela de erro com os detalhes para copiar e links para avisar no GitHub ou no Discord.
 - [x] Enviar cenas à galeria também pelo Discord, para quem não tem conta no GitHub.
-- [x] Contador de visitas com GoatCounter (grátis, sem cookies, sem script de fora; só o tipo de tela). Falta o Vini criar a conta `starvault-video-creator` em goatcounter.com.
+- [x] Contador de visitas com GoatCounter (grátis, sem cookies, sem script de fora; só o tipo de tela). Pending: create the GoatCounter account `starvault-video-creator` at goatcounter.com.
 - [ ] Botões de enviar ao YouTube (exige domínio próprio e verificação do Google) e ao TikTok (exige servidor pequeno e revisão do app): só se houver procura.
 - [ ] Completar a biblioteca com as partes 004 e 012 do kit.
 - [ ] Confirmar com os devs as imagens de Haste e Vitality, que chegaram trocadas em relação às descrições (`ITEM_ART` em `scripts/catalog.py`).
